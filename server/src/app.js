@@ -1,0 +1,44 @@
+import { STATUS_CODES } from 'node:http';
+import cors from 'cors';
+import express from 'express';
+import helmet from 'helmet';
+import { config } from './config.js';
+import { pool } from './db/pool.js';
+
+export const app = express();
+
+app.use(helmet());
+app.use(cors({ origin: config.corsOrigins }));
+app.use(express.json());
+
+app.get('/api/health', (_request, response) => {
+  response.status(200).json({ status: 'ok' });
+});
+
+app.get('/api/ready', async (_request, response) => {
+  response.set('Cache-Control', 'no-store');
+
+  try {
+    await pool.query({ text: 'SELECT 1', query_timeout: 2000 });
+  } catch (error) {
+    console.warn('PostgreSQL readiness check failed:', error.code ?? error.name);
+    return response.status(503).json({ status: 'unavailable', database: 'unavailable' });
+  }
+
+  return response.status(200).json({ status: 'ready', database: 'connected' });
+});
+
+app.use((_request, response) => {
+  response.status(404).json({ error: 'Not Found' });
+});
+
+app.use((error, _request, response, next) => {
+  if (response.headersSent) return next(error);
+
+  const clientError = Number.isInteger(error.status) && error.status >= 400 && error.status < 500;
+  const status = clientError ? error.status : 500;
+
+  if (!clientError) console.error('Unhandled API error:', error.code ?? error.name);
+
+  return response.status(status).json({ error: STATUS_CODES[status] ?? 'Request failed' });
+});
