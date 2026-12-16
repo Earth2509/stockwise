@@ -57,6 +57,23 @@ curl -i http://127.0.0.1:4000/api/ready
 
 Use `API_PORT` to choose another listening port and `CORS_ORIGINS` to set the comma-separated list of allowed browser origins. The default list permits the Vite dev server at `http://127.0.0.1:5173` and `http://localhost:5173`.
 
+## Admin authentication
+
+Start PostgreSQL and set `JWT_SECRET` in the root `.env`. Use at least 32 bytes of secret material. A fresh local secret can be generated with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`.
+
+Create an admin from the repository root. Enter and confirm a password at the masked prompts. The application accepts passwords of at least 15 characters and up to 72 UTF-8 bytes for new accounts.
+
+```sh
+npm --prefix server run create-admin -- admin@example.com
+```
+
+| Endpoint | Request | Successful response |
+| --- | --- | --- |
+| `POST /api/auth/login` | JSON with `email` and `password` | `200` with `token`, `tokenType`, and `expiresIn` in seconds |
+| `GET /api/auth/me` | `Authorization: Bearer <token>` | `200` with the admin's `id` and `email` under `user` |
+
+Tokens expire after one hour. A login rate limit permits 10 requests per client IP in a 15-minute window and then returns `429`. Invalid credentials or tokens return `401`. When `JWT_SECRET` is missing or too short, authentication returns `503` while the health and database readiness endpoints stay available.
+
 ## Frontend checks
 
 ```sh
