@@ -74,6 +74,38 @@ npm --prefix server run create-admin -- admin@example.com
 
 Tokens expire after one hour. A login rate limit permits 10 requests per client IP in a 15-minute window and then returns `429`. Invalid credentials or tokens return `401`. When `JWT_SECRET` is missing or too short, authentication returns `503` while the health and database readiness endpoints stay available.
 
+## Product and category API
+
+Send `Authorization: Bearer <token>` on every catalog request. Get a token from the Admin login endpoint.
+
+| Method | Endpoint | Result |
+| --- | --- | --- |
+| `GET` | `/api/categories` | `200` with `{ categories }`, sorted by name |
+| `POST` | `/api/categories` | `201` with `{ category }` |
+| `GET`, `PATCH` | `/api/categories/:id` | `200` with `{ category }` |
+| `DELETE` | `/api/categories/:id` | `204` when no products reference the category |
+| `GET` | `/api/products` | `200` with `{ products }`, ordered by ID |
+| `POST` | `/api/products` | `201` with `{ product }` and a zero-stock inventory record |
+| `GET`, `PATCH` | `/api/products/:id` | `200` with `{ product }` |
+| `DELETE` | `/api/products/:id` | `204` after deactivating the product |
+
+For category creation and updates, send a JSON object with a `name` of up to 120 characters. Names are trimmed and compared case-sensitively.
+
+For product creation, send `categoryId`, `sku` (up to 64 characters), `name` (up to 160), `unitPrice`, `unitCost`, and `leadTimeDays`. Optional fields are `description` (up to 2,000 characters or `null`) and `lowStockThreshold` (defaults to zero). Send `PATCH` with the fields to change. Prices and costs accept nonnegative numbers or decimal strings with up to ten integer digits and two fractional digits. The API returns money as decimal strings, such as `"1490.90"`, to preserve precision. Lead time and threshold are nonnegative integers.
+
+Product lists accept an optional `categoryId`, a `limit` between 1 and 100 (default 50), and an `offset` starting at 0. For example, `GET /api/products?categoryId=1&limit=20&offset=0` lists the first page for category 1. Deactivated products are excluded from lists and return `404` on detail, update, and delete requests. They keep their SKU, inventory, and history.
+
+The API returns `400` for invalid input, `401` for missing or invalid credentials, `404` for missing records, `409` for duplicate names or SKUs and for referenced categories, and `422` when a product references a category that does not exist.
+
+### Catalog integration tests
+
+Run the tests against a PostgreSQL test database. Use a connection URL with the database host, port, name, and credentials. The database user needs permission to create a schema. The tests load the repository schema and seed data into a uniquely named schema and drop it at the end.
+
+```powershell
+$env:STOCKWISE_TEST_DATABASE_URL = 'postgresql://test_user:TEST_PASSWORD@127.0.0.1:25432/stockwise_test'
+npm.cmd --prefix server test
+```
+
 ## Frontend checks
 
 ```sh
