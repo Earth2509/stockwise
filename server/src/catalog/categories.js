@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { requireAdmin } from '../auth/router.js';
 import { pool } from '../db/pool.js';
-import { isText, parseId } from './validation.js';
+import { isText, parseId } from '../validation.js';
 
 const categoryColumns = 'id, name, created_at AS "createdAt"';
 export const categoriesRouter = Router();

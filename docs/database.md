@@ -101,6 +101,8 @@ The category index supports product filtering. The sales time index supports das
 
 ## Inventory and sales transactions
 
+The Inventory API locks the active product row before updating its inventory. Its guarded update checks that the new balance stays within the PostgreSQL integer range. The same statement inserts the movement using the balance returned by the update. If the movement insert fails, PostgreSQL rolls back the balance change. Concurrent requests for the same product serialize on its row before they change inventory.
+
 1. Validate a nonempty sale with positive quantities and combine repeated product IDs into one line. Begin a transaction on one database connection.
 2. Lock the referenced products in ascending product ID order, verify they are active, and take unit price and cost snapshots. Insert the sale header and use the guarded update below for each deduction in ascending product ID order.
 3. Accept a deduction only when the update returns one row. Insert the corresponding sale item and stock movement with the returned balances. Keep the inventory lock through the commit.

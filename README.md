@@ -97,7 +97,29 @@ Product lists accept an optional `categoryId`, a `limit` between 1 and 100 (defa
 
 The API returns `400` for invalid input, `401` for missing or invalid credentials, `404` for missing records, `409` for duplicate names or SKUs and for referenced categories, and `422` when a product references a category that does not exist.
 
-### Catalog integration tests
+## Inventory API
+
+Send `Authorization: Bearer <token>` for all inventory requests. The inventory list and detail endpoints cover active products and return the balance, low-stock threshold, and `isLowStock`. A balance at or below its threshold is low stock.
+
+| Method | Endpoint | Result |
+| --- | --- | --- |
+| `GET` | `/api/inventory` | `200` with `{ inventory }` as a list ordered by product ID |
+| `GET` | `/api/inventory/:productId` | `200` with `{ inventory }` for one product |
+| `POST` | `/api/inventory/:productId/stock-in` | `201` with the recorded `{ movement }` |
+| `POST` | `/api/inventory/:productId/stock-out` | `201` with the recorded `{ movement }` |
+| `GET` | `/api/inventory/:productId/movements` | `200` with `{ movements }`, newest first |
+
+The list and movement history accept `limit` from 1 to 100 (default 50) and `offset` starting at 0. The inventory list also accepts `lowStock=true` or `lowStock=false`. Movement history remains available by product ID after deactivation and includes manual and sale movements.
+
+Stock in and stock out accept a positive integer `quantity` and an optional `note` of up to 500 characters. For example, send the following JSON when receiving five units.
+
+```json
+{"quantity":5,"note":"Opening stock"}
+```
+
+Each movement records the Admin, direction, quantity, timestamp, and balance before and after the change. Updating the balance and inserting the movement run as one atomic database statement. The API returns `400` for invalid input, `401` for missing or invalid credentials, `404` when the requested inventory or product is unavailable, and `409` when the change would take the balance outside the supported range of 0 through 2,147,483,647.
+
+## API integration tests
 
 Run the tests against a PostgreSQL test database. Use a connection URL with the database host, port, name, and credentials. The database user needs permission to create a schema. The tests load the repository schema and seed data into a uniquely named schema and drop it at the end.
 
