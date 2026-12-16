@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { requireAdmin } from '../auth/router.js';
 import { pool } from '../db/pool.js';
-import { isNonnegativeInteger, isText, parseId } from './validation.js';
+import { isNonnegativeInteger, isText, parseId, parsePagination } from '../validation.js';
 
 const productColumns = `
   id, category_id AS "categoryId", sku, name, description,
@@ -70,9 +70,8 @@ productsRouter.param('id', (request, response, next, value) => {
 productsRouter.get('/', async (request, response) => {
   const query = request.query;
   const categoryId = query.categoryId === undefined ? null : parseId(query.categoryId);
-  const limit = query.limit === undefined ? 50 : parseId(query.limit);
-  const offset = query.offset === undefined || query.offset === '0' ? 0 : parseId(query.offset);
-  if ((query.categoryId !== undefined && categoryId === null) || limit === null || limit > 100 || offset === null) {
+  const page = parsePagination(query);
+  if ((query.categoryId !== undefined && categoryId === null) || !page) {
     return response.status(400).json({ error: 'Invalid categoryId, limit, or offset' });
   }
 
@@ -82,7 +81,7 @@ productsRouter.get('/', async (request, response) => {
      WHERE deleted_at IS NULL AND ($1::integer IS NULL OR category_id = $1)
      ORDER BY id
      LIMIT $2 OFFSET $3`,
-    [categoryId, limit, offset],
+    [categoryId, page.limit, page.offset],
   );
   return response.json({ products });
 });

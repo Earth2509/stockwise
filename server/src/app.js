@@ -7,6 +7,7 @@ import { pool } from './db/pool.js';
 import { authRouter } from './auth/router.js';
 import { categoriesRouter } from './catalog/categories.js';
 import { productsRouter } from './catalog/products.js';
+import { inventoryRouter } from './inventory/router.js';
 
 export const app = express();
 
@@ -34,6 +35,7 @@ app.get('/api/ready', async (_request, response) => {
 app.use('/api/auth', authRouter);
 app.use('/api/categories', categoriesRouter);
 app.use('/api/products', productsRouter);
+app.use('/api/inventory', inventoryRouter);
 
 app.use((_request, response) => {
   response.status(404).json({ error: 'Not Found' });
