@@ -4,6 +4,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { config } from './config.js';
 import { pool } from './db/pool.js';
+import { authRouter } from './auth/router.js';
 
 export const app = express();
 
@@ -27,6 +28,8 @@ app.get('/api/ready', async (_request, response) => {
 
   return response.status(200).json({ status: 'ready', database: 'connected' });
 });
+
+app.use('/api/auth', authRouter);
 
 app.use((_request, response) => {
   response.status(404).json({ error: 'Not Found' });

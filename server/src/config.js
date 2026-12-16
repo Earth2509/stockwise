@@ -18,7 +18,10 @@ function readPort(name, fallback) {
 
 const developmentOrigins = 'http://127.0.0.1:5173,http://localhost:5173';
 
+const jwtSecret = process.env.JWT_SECRET;
+
 export const config = {
+  jwtSecret: Buffer.byteLength(jwtSecret?.trim() ?? '', 'utf8') >= 32 ? jwtSecret : undefined,
   apiHost: process.env.API_HOST ?? '127.0.0.1',
   apiPort: readPort('API_PORT', 4000),
   corsOrigins: (process.env.CORS_ORIGINS ?? developmentOrigins)
