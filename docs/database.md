@@ -123,6 +123,10 @@ RETURNING quantity_on_hand + $2 AS balance_before,
 
 `$1` is the product ID and `$2` is the quantity to deduct. In PostgreSQL's Read Committed isolation level, a concurrent updater waits on the same row and rechecks the quantity predicate after the first transaction commits. When five units are available and two sales each request four, one update succeeds and the other returns zero rows. [PostgreSQL transaction isolation](https://www.postgresql.org/docs/18/transaction-iso.html#XACT-READ-COMMITTED)
 
+## Dashboard aggregation
+
+The Dashboard API computes period revenue, cost, gross profit, and units sold from the historical `sale_items` snapshots. The date filter uses a half-open interval from the first Bangkok midnight through the midnight after the end date, preserving the index on `sales.sold_at`. Daily aggregates fill missing dates with zeroes. Current active inventory and historical sales metrics are read in one SQL statement so each dashboard response uses a consistent PostgreSQL snapshot.
+
 ## Local database with Docker Compose
 
 From the repository root, copy `.env.example` to `.env` if you need a new local configuration, then set `POSTGRES_PASSWORD` in `.env`. The default database and user are both `stockwise`.

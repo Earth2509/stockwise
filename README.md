@@ -2,7 +2,7 @@
 
 StockWise is a portfolio project for a single-warehouse inventory management system with seven-day demand forecasting. It is designed for one admin workflow covering products, categories, stock movements, sales, and reorder recommendations.
 
-The current setup includes a React and TypeScript starter powered by Vite and an Express API with PostgreSQL connectivity, health, and readiness checks.
+The current setup includes a React and TypeScript starter powered by Vite and an Express API with PostgreSQL connectivity, Admin authentication, catalog management, inventory, transactional sales, and dashboard metrics.
 
 ## Getting started
 
@@ -145,6 +145,30 @@ The server generates the sale number, uses the database time for the sale, and r
 Sale summaries include `saleNumber`, `soldAt`, `createdBy`, `itemCount` (distinct product lines), `totalAmount`, `totalCost`, and `grossProfit`. Money is returned as exact decimal strings in THB, including negative gross profit when costs exceed revenue. Sale detail includes item quantities, price and cost snapshots, line totals, and the products' current SKU and name. Historical prices and amounts are preserved when products are edited or deactivated.
 
 Sale lists support `limit` from 1 to 100 (default 50) and `offset` starting at 0. The API returns `400` for invalid requests, `401` for missing or invalid credentials, `404` for an unknown sale, `422` for an unknown or inactive product, and `409` for insufficient stock or missing inventory. Product-related conflicts include the affected `productId`.
+
+## Dashboard API
+
+Send `Authorization: Bearer <token>` with `GET /api/dashboard` to retrieve a complete dashboard snapshot.
+
+The optional `startDate` and `endDate` parameters use `YYYY-MM-DD`. Supply both dates for an inclusive range of up to 366 calendar days. With both omitted, the API uses the last seven calendar days including today. All business dates use `Asia/Bangkok`. An invalid date range returns `400` and missing or invalid credentials return `401`.
+
+The demo sales can be viewed with this request after obtaining an Admin token.
+
+```sh
+curl -H "Authorization: Bearer <token>" "http://127.0.0.1:4000/api/dashboard?startDate=2026-11-01&endDate=2026-11-06"
+```
+
+| Field | Contents |
+| --- | --- |
+| `period` | Inclusive `startDate`, `endDate`, and `timeZone` |
+| `summary` | `saleCount`, `unitsSold`, `revenue`, `cost`, `grossProfit`, `activeProductCount`, `lowStockCount`, and `outOfStockCount` |
+| `dailySales` | One entry per date with `date`, sale count, units sold, revenue, cost, and gross profit. Days without sales have zero totals. |
+| `topProducts` | Up to five products with `productId`, `sku`, `name`, `unitsSold`, and `revenue`, ranked by units sold, then revenue and product ID. |
+| `lowStockProducts` | Up to ten active products with `productId`, `sku`, `name`, `quantityOnHand`, and `lowStockThreshold`, ordered by balance and product ID. |
+
+Sales metrics and top products use the selected period and the recorded sale-item prices and costs. Revenue and cost are quantity-weighted, and gross profit is revenue minus cost. Previously sold products remain in historical sales metrics after deactivation. Monetary amounts in THB and aggregate units sold are exact decimal strings.
+
+Inventory metrics show current active products regardless of the selected sales period. The low-stock count includes products whose recorded balance is at or below their threshold, including products with zero balance. Products without an inventory record are included in the active product count but have no recorded stock balance. Counts cover all eligible products, while the low-stock preview is limited to ten. Use `GET /api/inventory?lowStock=true` for the paginated list.
 
 ## API integration tests
 
