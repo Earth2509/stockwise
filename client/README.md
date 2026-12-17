@@ -1,75 +1,44 @@
-# React + TypeScript + Vite
+# StockWise frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React, TypeScript, and Vite provide the client application. Tailwind CSS supplies the styling system, React Router manages navigation, Lucide provides interface icons, and Recharts is installed for the dashboard charts.
 
-Currently, two official plugins are available:
+## Development
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+From the repository root, run the API and the frontend in separate terminals.
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```sh
+npm --prefix server run dev
+npm --prefix client run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Open [StockWise](http://127.0.0.1:5173/). The frontend proxies `/api` requests to `http://127.0.0.1:4000` and checks `GET /api/health` to display the connection status. Start the backend using its normal local configuration. If the API listens on another port, set `STOCKWISE_API_TARGET` in the frontend terminal to its URL before starting Vite.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+| Route | Purpose |
+| --- | --- |
+| `/` | Dashboard workspace and navigation |
+| `/products` | Product management page foundation |
+| `/categories` | Category management page foundation |
+| `/inventory` | Inventory management page foundation |
+| `/sales` | Sales management page foundation |
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+These routes share a responsive navigation layout. Authentication, data-driven screens, and chart integration will be implemented in the subsequent frontend steps.
 
+## File structure
+
+- `src/layouts/` contains the application shell and navigation definitions.
+- `src/pages/` contains the dashboard workspace, routed page foundations, and not-found page.
+- `src/components/` contains shared UI components.
+- `src/lib/` contains client API functions.
+- `src/index.css` imports Tailwind CSS and defines the base design tokens.
+
+## Checks
+
+```sh
+npm --prefix client run lint
+npm --prefix client run build
+npm --prefix client run preview
 ```
+
+Production deployments should serve the built SPA and forward `/api` to the backend. Configure the web server to serve `index.html` for client routes.
+
+See [Tailwind CSS with Vite](https://tailwindcss.com/docs/installation/using-vite) and [React Router installation](https://reactrouter.com/start/declarative/installation).

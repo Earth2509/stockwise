@@ -2,7 +2,7 @@
 
 StockWise is a portfolio project for a single-warehouse inventory management system with seven-day demand forecasting. It is designed for one admin workflow covering products, categories, stock movements, sales, and reorder recommendations.
 
-The current setup includes a React and TypeScript starter powered by Vite and an Express API with PostgreSQL connectivity, Admin authentication, catalog management, inventory, transactional sales, and dashboard metrics.
+The current setup includes a React and TypeScript frontend shell powered by Vite and an Express API with PostgreSQL connectivity, Admin authentication, catalog management, inventory, transactional sales, and dashboard metrics.
 
 ## Getting started
 
@@ -179,7 +179,11 @@ $env:STOCKWISE_TEST_DATABASE_URL = 'postgresql://test_user:TEST_PASSWORD@127.0.0
 npm.cmd --prefix server test
 ```
 
-## Frontend checks
+## Frontend development
+
+The frontend uses Tailwind CSS and React Router for the responsive application shell. Recharts is installed for chart integration. Start the backend on port 4000 and the frontend on port 5173 to verify the API connection indicator. The Vite development server forwards `/api` to the backend. See the [frontend setup guide](client/README.md) for routes, configuration, and checks.
+
+### Frontend checks
 
 ```sh
 npm --prefix client run lint
