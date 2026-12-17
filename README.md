@@ -119,6 +119,33 @@ Stock in and stock out accept a positive integer `quantity` and an optional `not
 
 Each movement records the Admin, direction, quantity, timestamp, and balance before and after the change. Updating the balance and inserting the movement run as one atomic database statement. The API returns `400` for invalid input, `401` for missing or invalid credentials, `404` when the requested inventory or product is unavailable, and `409` when the change would take the balance outside the supported range of 0 through 2,147,483,647.
 
+## Sales API
+
+Send `Authorization: Bearer <token>` for every sales request.
+
+| Method | Endpoint | Result |
+| --- | --- | --- |
+| `POST` | `/api/sales` | `201` with `{ sale }` including its items and a location header |
+| `GET` | `/api/sales` | `200` with `{ sales }`, newest sales first |
+| `GET` | `/api/sales/:id` | `200` with `{ sale }` including its items |
+
+To record a sale, send one to 100 items containing a positive integer `productId` and `quantity`. The maximum quantity per product is 2,147,483,647. Repeated product IDs are combined into one sale item.
+
+```json
+{
+  "items": [
+    { "productId": 1, "quantity": 2 },
+    { "productId": 3, "quantity": 1 }
+  ]
+}
+```
+
+The server generates the sale number, uses the database time for the sale, and records the authenticated Admin. It locks the requested products in ascending ID order and snapshots their unit prices and costs from PostgreSQL. A single transaction creates the sale header, deducts stock, saves the sale items, and records their `SALE` movements. If any step fails, the transaction rolls back all writes.
+
+Sale summaries include `saleNumber`, `soldAt`, `createdBy`, `itemCount` (distinct product lines), `totalAmount`, `totalCost`, and `grossProfit`. Money is returned as exact decimal strings in THB, including negative gross profit when costs exceed revenue. Sale detail includes item quantities, price and cost snapshots, line totals, and the products' current SKU and name. Historical prices and amounts are preserved when products are edited or deactivated.
+
+Sale lists support `limit` from 1 to 100 (default 50) and `offset` starting at 0. The API returns `400` for invalid requests, `401` for missing or invalid credentials, `404` for an unknown sale, `422` for an unknown or inactive product, and `409` for insufficient stock or missing inventory. Product-related conflicts include the affected `productId`.
+
 ## API integration tests
 
 Run the tests against a PostgreSQL test database. Use a connection URL with the database host, port, name, and credentials. The database user needs permission to create a schema. The tests load the repository schema and seed data into a uniquely named schema and drop it at the end.
