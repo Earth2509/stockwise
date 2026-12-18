@@ -17,12 +17,12 @@ Start PostgreSQL, configure the root `.env` with a valid JWT secret, and create 
 | --- | --- |
 | `/login` | Admin sign-in |
 | `/` | Dashboard workspace and navigation |
-| `/products` | Product management page foundation |
-| `/categories` | Category management page foundation |
+| `/products` | Product catalog, category filtering, pagination, creation, editing and archiving |
+| `/categories` | Category creation, editing and deletion |
 | `/inventory` | Inventory management page foundation |
 | `/sales` | Sales management page foundation |
 
-The workspace routes require an authenticated Admin and share a responsive navigation layout. Data-driven screens and chart integration will be implemented in subsequent frontend steps.
+The workspace routes require an authenticated Admin and share a responsive navigation layout.
 
 ## Authentication
 
@@ -30,13 +30,20 @@ The login form uses `POST /api/auth/login`. The frontend sends the returned JWT 
 
 The token and its expiration time are stored in tab-scoped `sessionStorage`. Reloading the page revalidates the token with the API before displaying protected content. An invalid or expired session returns to login; a temporarily unavailable API offers retry or sign-out. Sign-out removes the local session and returns to the login page. The backend issues one-hour tokens and continues to enforce authorization on protected API requests. Passwords are never persisted in browser storage.
 
+## Catalog management
+
+The Products and Categories pages use the protected catalog API. The product list requests 20 visible records at a time and one additional record to determine whether a next page is available. Products can be filtered by category. Refreshing the list clears a filter whose category has been removed. Forms send monetary values as decimal strings and whole-number thresholds and lead times as integers. Product updates send only changed fields in a PATCH request.
+
+Product archiving removes the item from active lists while retaining its SKU, inventory, and history. Category deletion is allowed only when no product references the category. Both actions require confirmation. The UI displays API validation and conflict messages, provides retry for list failures, and returns to sign-in when the backend rejects a session.
+
 ## File structure
 
 - `src/layouts/` contains the application shell and navigation definitions.
 - `src/pages/` contains the login page, dashboard workspace, routed page foundations, and not-found page.
 - `src/auth/` contains authentication API calls, session storage, context, and access guards.
 - `src/components/` contains shared UI components.
-- `src/lib/` contains client API functions.
+- `src/catalog/` contains catalog types, forms, and shared catalog controls.
+- `src/lib/` contains client API functions and request hooks.
 - `src/index.css` imports Tailwind CSS and defines the base design tokens.
 
 ## Checks
@@ -48,6 +55,8 @@ npm --prefix client run preview
 ```
 
 For a browser smoke test, open a protected route while signed out and verify that it redirects to login. Check invalid credentials, successful sign-in, Admin email display, refresh, navigation, and sign-out. Open a protected route again and confirm that the session is cleared.
+
+For catalog smoke tests, create, rename and delete an unused category. Create and edit a product, verify category filtering and pagination, check duplicate SKU and referenced-category errors, and archive the product. Confirm that a rejected session redirects to login.
 
 Production deployments should serve the built SPA and forward `/api` to the backend. Configure the web server to serve `index.html` for client routes.
 
