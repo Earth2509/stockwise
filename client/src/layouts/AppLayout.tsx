@@ -1,5 +1,6 @@
-import { LayoutDashboard, PackageCheck } from 'lucide-react'
+import { LayoutDashboard, LogOut, PackageCheck } from 'lucide-react'
 import { Link, NavLink, Outlet } from 'react-router'
+import { useAuth } from '../auth/context'
 import { BackendStatus } from '../components/BackendStatus'
 import { workspaceSections } from './sections'
 
@@ -9,6 +10,8 @@ const navigation = [
 ]
 
 export function AppLayout() {
+  const { state, logout } = useAuth()
+
   return (
     <div className="min-h-screen bg-workspace lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)]">
       <a
@@ -51,8 +54,20 @@ export function AppLayout() {
       </aside>
 
       <div className="min-w-0">
-        <header className="flex min-h-16 items-center justify-end border-b border-slate-200 bg-white px-4 sm:px-6 lg:px-10">
+        <header className="flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-6 lg:px-10">
           <BackendStatus />
+          {state.status === 'authenticated' && (
+            <div className="flex min-w-0 max-w-full items-center gap-3 sm:gap-5">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-slate-500">Admin</p>
+                <p className="truncate text-sm font-semibold text-slate-800" title={state.user.email}>{state.user.email}</p>
+              </div>
+              <button type="button" onClick={logout} className="flex shrink-0 items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">
+                <LogOut size={16} aria-hidden="true" />
+                Sign out
+              </button>
+            </div>
+          )}
         </header>
 
         <main id="main-content" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-7 sm:px-6 lg:px-10 lg:py-10">
