@@ -8,7 +8,7 @@ export function useApiMutation() {
 
   useEffect(() => () => pending.current?.abort(), [])
 
-  async function run(operation: (signal: AbortSignal) => Promise<unknown>, onSuccess: () => void) {
+  async function run<T>(operation: (signal: AbortSignal) => Promise<T>, onSuccess: (result: T) => void) {
     if (pending.current) return
 
     const controller = new AbortController()
@@ -17,8 +17,8 @@ export function useApiMutation() {
     setError('')
 
     try {
-      await operation(controller.signal)
-      if (!controller.signal.aborted) onSuccess()
+      const result = await operation(controller.signal)
+      if (!controller.signal.aborted) onSuccess(result)
     } catch (error: unknown) {
       if (!controller.signal.aborted) setError(apiErrorMessage(error))
     } finally {

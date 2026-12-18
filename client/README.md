@@ -19,7 +19,8 @@ Start PostgreSQL, configure the root `.env` with a valid JWT secret, and create 
 | `/` | Dashboard workspace and navigation |
 | `/products` | Product catalog, category filtering, pagination, creation, editing and archiving |
 | `/categories` | Category creation, editing and deletion |
-| `/inventory` | Inventory management page foundation |
+| `/inventory` | Inventory balances, stock status, stock in and stock out |
+| `/inventory/:productId/movements` | Paginated stock movement history |
 | `/sales` | Sales management page foundation |
 
 The workspace routes require an authenticated Admin and share a responsive navigation layout.
@@ -36,6 +37,12 @@ The Products and Categories pages use the protected catalog API. The product lis
 
 Product archiving removes the item from active lists while retaining its SKU, inventory, and history. Category deletion is allowed only when no product references the category. Both actions require confirmation. The UI displays API validation and conflict messages, provides retry for list failures, and returns to sign-in when the backend rejects a session.
 
+## Inventory management
+
+The Inventory page displays current active-product balances and low-stock thresholds using the protected Inventory API. It supports stock status filtering and pagination. Stock in and stock out fetch a current balance before accepting a positive integer quantity and an optional note of up to 500 characters. The API verifies the latest stock range and records each movement atomically. When a conflict occurs, the frontend refreshes the balance. If a write cannot be confirmed, a tab-scoped marker prevents another movement for that product even after navigating away or refreshing. The Admin can review the latest movement history and confirm it has been checked before recording another movement.
+
+Movement history includes manual stock changes and sales, with timestamps in Asia/Bangkok, quantities and balances before and after each transaction. Use product IDs to open history for archived products. The frontend refreshes the inventory list after confirmed stock movements.
+
 ## File structure
 
 - `src/layouts/` contains the application shell and navigation definitions.
@@ -43,6 +50,7 @@ Product archiving removes the item from active lists while retaining its SKU, in
 - `src/auth/` contains authentication API calls, session storage, context, and access guards.
 - `src/components/` contains shared UI components.
 - `src/catalog/` contains catalog types, forms, and shared catalog controls.
+- `src/inventory/` contains inventory types, formatting, pagination, status badges and stock movement forms.
 - `src/lib/` contains client API functions and request hooks.
 - `src/index.css` imports Tailwind CSS and defines the base design tokens.
 
@@ -57,6 +65,8 @@ npm --prefix client run preview
 For a browser smoke test, open a protected route while signed out and verify that it redirects to login. Check invalid credentials, successful sign-in, Admin email display, refresh, navigation, and sign-out. Open a protected route again and confirm that the session is cleared.
 
 For catalog smoke tests, create, rename and delete an unused category. Create and edit a product, verify category filtering and pagination, check duplicate SKU and referenced-category errors, and archive the product. Confirm that a rejected session redirects to login.
+
+For inventory smoke tests, filter and paginate the inventory list. Record stock in and stock out, check balances and movement history, and attempt an insufficient-stock operation. Verify that a conflict refreshes the balance and does not create a movement. Open movement history for an archived product by ID.
 
 Production deployments should serve the built SPA and forward `/api` to the backend. Configure the web server to serve `index.html` for client routes.
 

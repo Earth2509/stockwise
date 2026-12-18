@@ -6,6 +6,8 @@ import { workspaceSections } from './layouts/sections'
 import { DashboardPage } from './pages/DashboardPage'
 import { ProductsPage } from './pages/ProductsPage'
 import { CategoriesPage } from './pages/CategoriesPage'
+import { InventoryPage } from './pages/InventoryPage'
+import { InventoryHistoryPage } from './pages/InventoryHistoryPage'
 import { LoginPage } from './pages/LoginPage'
 import { SectionPage } from './pages/SectionPage'
 import { NotFoundPage } from './pages/NotFoundPage'
@@ -23,7 +25,9 @@ export default function App() {
               <Route index element={<DashboardPage />} />
               <Route path="/products" element={<ProductsPage />} />
               <Route path="/categories" element={<CategoriesPage />} />
-              {workspaceSections.filter((section) => section.path !== '/products' && section.path !== '/categories').map((section) => (
+              <Route path="/inventory" element={<InventoryPage />} />
+              <Route path="/inventory/:productId/movements" element={<InventoryHistoryPage />} />
+              {workspaceSections.filter((section) => section.path === '/sales').map((section) => (
                 <Route key={section.path} path={section.path} element={<SectionPage section={section} />} />
               ))}
               <Route path="*" element={<NotFoundPage />} />
