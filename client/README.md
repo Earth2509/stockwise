@@ -11,22 +11,30 @@ npm --prefix server run dev
 npm --prefix client run dev
 ```
 
-Open [StockWise](http://127.0.0.1:5173/). The frontend proxies `/api` requests to `http://127.0.0.1:4000` and checks `GET /api/health` to display the connection status. Start the backend using its normal local configuration. If the API listens on another port, set `STOCKWISE_API_TARGET` in the frontend terminal to its URL before starting Vite.
+Start PostgreSQL, configure the root `.env` with a valid JWT secret, and create an Admin using the [Admin authentication guide](../README.md#admin-authentication). Open [StockWise](http://127.0.0.1:5173/). The frontend proxies `/api` requests to `http://127.0.0.1:4000` and checks `GET /api/health` to display the connection status. Start the backend using its normal local configuration. If the API listens on another port, set `STOCKWISE_API_TARGET` in the frontend terminal to its URL before starting Vite.
 
 | Route | Purpose |
 | --- | --- |
+| `/login` | Admin sign-in |
 | `/` | Dashboard workspace and navigation |
 | `/products` | Product management page foundation |
 | `/categories` | Category management page foundation |
 | `/inventory` | Inventory management page foundation |
 | `/sales` | Sales management page foundation |
 
-These routes share a responsive navigation layout. Authentication, data-driven screens, and chart integration will be implemented in the subsequent frontend steps.
+The workspace routes require an authenticated Admin and share a responsive navigation layout. Data-driven screens and chart integration will be implemented in subsequent frontend steps.
+
+## Authentication
+
+The login form uses `POST /api/auth/login`. The frontend sends the returned JWT in the `Authorization: Bearer <token>` header to `GET /api/auth/me` to verify the session and display the Admin's email. Successful sign-in returns the Admin to the requested workspace route.
+
+The token and its expiration time are stored in tab-scoped `sessionStorage`. Reloading the page revalidates the token with the API before displaying protected content. An invalid or expired session returns to login; a temporarily unavailable API offers retry or sign-out. Sign-out removes the local session and returns to the login page. The backend issues one-hour tokens and continues to enforce authorization on protected API requests. Passwords are never persisted in browser storage.
 
 ## File structure
 
 - `src/layouts/` contains the application shell and navigation definitions.
-- `src/pages/` contains the dashboard workspace, routed page foundations, and not-found page.
+- `src/pages/` contains the login page, dashboard workspace, routed page foundations, and not-found page.
+- `src/auth/` contains authentication API calls, session storage, context, and access guards.
 - `src/components/` contains shared UI components.
 - `src/lib/` contains client API functions.
 - `src/index.css` imports Tailwind CSS and defines the base design tokens.
@@ -38,6 +46,8 @@ npm --prefix client run lint
 npm --prefix client run build
 npm --prefix client run preview
 ```
+
+For a browser smoke test, open a protected route while signed out and verify that it redirects to login. Check invalid credentials, successful sign-in, Admin email display, refresh, navigation, and sign-out. Open a protected route again and confirm that the session is cleared.
 
 Production deployments should serve the built SPA and forward `/api` to the backend. Configure the web server to serve `index.html` for client routes.
 
