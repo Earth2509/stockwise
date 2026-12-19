@@ -1,6 +1,6 @@
 # StockWise frontend
 
-React, TypeScript, and Vite provide the client application. Tailwind CSS supplies the styling system, React Router manages navigation, Lucide provides interface icons, and Recharts is installed for the dashboard charts.
+React, TypeScript, and Vite provide the client application. Tailwind CSS supplies the styling system, React Router manages navigation, Lucide provides interface icons, and Recharts renders the dashboard charts.
 
 ## Development
 
@@ -16,7 +16,7 @@ Start PostgreSQL, configure the root `.env` with a valid JWT secret, and create 
 | Route | Purpose |
 | --- | --- |
 | `/login` | Admin sign-in |
-| `/` | Dashboard workspace and navigation |
+| `/` | Sales analytics, date-range filtering, current inventory, top products, and low-stock preview |
 | `/products` | Product catalog, category filtering, pagination, creation, editing and archiving |
 | `/categories` | Category creation, editing and deletion |
 | `/inventory` | Inventory balances, stock status, stock in and stock out |
@@ -50,6 +50,12 @@ The Sales page uses the protected Sales API and loads active products and their 
 
 Sales history displays paginated transactions, newest first, with timestamps in Asia/Bangkok. Sale details use the stored unit prices, costs, quantities and totals returned by the API. After a confirmed sale, the history refreshes and the Admin can open the new transaction directly.
 
+## Dashboard
+
+The Dashboard uses the protected `GET /api/dashboard` endpoint. Its default period covers the latest seven Bangkok calendar days, including today. Admins can apply a custom inclusive date range of up to 366 days, return to the default period, and refresh the current view. Summary cards show revenue, cost, gross profit, transactions and units sold. Recharts displays daily financial trends and the top five products ranked by units sold. The daily data table, chart tooltips and ranking list preserve the exact decimal amounts and aggregate unit counts returned by the API. Chart coordinates use numeric values for plotting.
+
+Current inventory metrics and the low-stock preview remain independent of the selected sales period. Low-stock totals include out-of-stock products, and at most ten products appear in the preview. The dashboard provides loading, retry, and empty-sales states.
+
 ## File structure
 
 - `src/layouts/` contains the application shell and navigation definitions.
@@ -59,6 +65,7 @@ Sales history displays paginated transactions, newest first, with timestamps in 
 - `src/catalog/` contains catalog types, forms, and shared catalog controls.
 - `src/inventory/` contains inventory types, formatting, pagination, status badges and stock movement forms.
 - `src/sales/` contains sale types, the multi-product sale form, exact monetary formatting and the pending-sale marker.
+- `src/dashboard/` contains analytics types, date-range validation, metric views, and Recharts visualizations.
 - `src/lib/` contains client API functions and request hooks.
 - `src/index.css` imports Tailwind CSS and defines the base design tokens.
 
@@ -77,6 +84,8 @@ For catalog smoke tests, create, rename and delete an unused category. Create an
 For inventory smoke tests, filter and paginate the inventory list. Record stock in and stock out, check balances and movement history, and attempt an insufficient-stock operation. Verify that a conflict refreshes the balance and does not create a movement. Open movement history for an archived product by ID.
 
 For sales smoke tests, add multiple products to a sale, edit quantities and verify the estimated total. Record the sale and confirm it appears in the history with the correct item quantities, line totals and gross profit. Open Inventory to verify that the balances decreased and the corresponding `SALE` movements were recorded. Try a quantity above the available stock and verify that submission is blocked. If stock changes after the form loads, verify that a rejected sale refreshes the balance and leaves the draft available for correction.
+
+For dashboard smoke tests, open the Dashboard and verify the default seven-day period. With the seed data, apply November 1–6, 2026 and check four sales, 15 units, THB 23,270.00 revenue, THB 16,880.00 cost, THB 6,390.00 gross profit, five active products and two low-stock products. Check the daily chart, daily data table and top-product ranking. Apply an empty historical range and verify zero sales metrics and the current inventory counts. Try reversed dates and a range longer than 366 days, reset to the latest seven days, and use the refresh button. Check the page at desktop and mobile widths.
 
 Production deployments should serve the built SPA and forward `/api` to the backend. Configure the web server to serve `index.html` for client routes.
 

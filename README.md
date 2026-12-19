@@ -181,7 +181,7 @@ npm.cmd --prefix server test
 
 ## Frontend development
 
-The frontend uses Tailwind CSS and React Router for the responsive application shell, protected Admin routes, product and category management, inventory management, and sales management. Recharts is installed for chart integration. Start PostgreSQL, the backend on port 4000, and the frontend on port 5173. Create an Admin as described in [Admin authentication](#admin-authentication) and sign in through the frontend. The Vite development server forwards `/api` to the backend. See the [frontend setup guide](client/README.md) for routes, configuration, and checks.
+The frontend uses Tailwind CSS and React Router for the responsive application shell, protected Admin routes, product and category management, inventory management, and sales management. The dashboard displays sales trends, top products, and current inventory metrics using the Dashboard API and Recharts. Start PostgreSQL, the backend on port 4000, and the frontend on port 5173. Create an Admin as described in [Admin authentication](#admin-authentication) and sign in through the frontend. The Vite development server forwards `/api` to the backend. See the [frontend setup guide](client/README.md) for routes, configuration, and checks.
 
 ### Frontend checks
 

@@ -1,26 +1,96 @@
-import { ArrowUpRight, ChartNoAxesCombined } from 'lucide-react'
+import { ArrowUpRight, CalendarDays, RefreshCw } from 'lucide-react'
+import { lazy, Suspense, useCallback, useState } from 'react'
+import type { FormEvent } from 'react'
 import { Link } from 'react-router'
+import { CatalogHeading, ErrorNotice, ListError, ListLoading, fieldClass, labelClass, primaryButton, secondaryButton } from '../catalog/CatalogControls'
+import { InventoryOverview, SalesSummary } from '../dashboard/DashboardOverview'
+import { formatDashboardDate, validateDateRange } from '../dashboard/dates'
+import type { Dashboard, DateRange } from '../dashboard/types'
 import { workspaceSections } from '../layouts/sections'
+import { useAuthenticatedApi } from '../lib/useAuthenticatedApi'
+import { useApiQuery } from '../lib/useApiQuery'
+
+const emptyRange: DateRange = { startDate: '', endDate: '' }
+const DashboardCharts = lazy(() => import('../dashboard/DashboardCharts'))
 
 export function DashboardPage() {
+  const request = useAuthenticatedApi()
+  const [appliedRange, setAppliedRange] = useState<DateRange | null>(null)
+  const [draft, setDraft] = useState<DateRange | null>(null)
+  const [validationError, setValidationError] = useState('')
+
+  const loadDashboard = useCallback((signal: AbortSignal) => {
+    const query = appliedRange ? `?${new URLSearchParams(appliedRange)}` : ''
+    return request<Dashboard>(`/dashboard${query}`, { signal })
+  }, [request, appliedRange])
+  const query = useApiQuery(loadDashboard)
+  const dashboard = query.result.status === 'success' ? query.result.data : null
+  const displayedRange = draft ?? dashboard?.period ?? appliedRange ?? emptyRange
+
+  function updateDate(field: keyof DateRange, value: string) {
+    setDraft({ ...displayedRange, [field]: value })
+    setValidationError('')
+  }
+
+  function applyRange(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const error = validateDateRange(displayedRange)
+    setValidationError(error)
+    if (error) return
+    setAppliedRange({ startDate: displayedRange.startDate, endDate: displayedRange.endDate })
+    setDraft(null)
+  }
+
+  function resetRange() {
+    setDraft(null)
+    setValidationError('')
+    if (appliedRange === null) query.reload()
+    else setAppliedRange(null)
+  }
+
   return (
     <>
-      <div className="mb-7">
-        <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">Dashboard</h1>
-        <p className="mt-2 text-sm text-slate-600 sm:text-base">Track sales and stock across your warehouse.</p>
-      </div>
+      <CatalogHeading title="Dashboard" description="Track sales performance and current stock across your warehouse.">
+        <button type="button" onClick={query.reload} className={secondaryButton} disabled={query.result.status === 'loading'}>
+          <RefreshCw size={16} aria-hidden="true" /> Refresh data
+        </button>
+      </CatalogHeading>
 
-      <section aria-labelledby="analytics-title" className="flex flex-col items-start gap-5 rounded-2xl border border-slate-200 bg-white p-6 sm:flex-row sm:items-center sm:p-7">
-        <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-stockwise-100 text-stockwise-700">
-          <ChartNoAxesCombined size={28} aria-hidden="true" />
-        </span>
-        <div>
-          <h2 id="analytics-title" className="text-xl font-semibold tracking-tight text-slate-900">Sales and inventory overview</h2>
-          <p className="mt-1 max-w-xl text-sm leading-relaxed text-slate-600">
-            Dashboard metrics are awaiting API integration.
-          </p>
+      <section aria-labelledby="date-range-title" className="mb-5 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <div className="flex items-center gap-2 text-slate-900">
+          <CalendarDays size={19} className="text-stockwise-700" aria-hidden="true" />
+          <h2 id="date-range-title" className="font-semibold">Sales date range</h2>
         </div>
+        <form noValidate onSubmit={applyRange} className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+          <label className={`min-w-0 sm:flex-1 ${labelClass}`}>
+            Start date
+            <input type="date" required min="0001-01-01" max="9999-12-31" value={displayedRange.startDate} onChange={(event) => updateDate('startDate', event.target.value)} className={fieldClass} />
+          </label>
+          <label className={`min-w-0 sm:flex-1 ${labelClass}`}>
+            End date
+            <input type="date" required min="0001-01-01" max="9999-12-31" value={displayedRange.endDate} onChange={(event) => updateDate('endDate', event.target.value)} className={fieldClass} />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" className={primaryButton}>Apply range</button>
+            <button type="button" onClick={resetRange} className={secondaryButton}>Last 7 days</button>
+          </div>
+        </form>
+        {validationError && <div className="mt-3"><ErrorNotice message={validationError} /></div>}
+        <p className="mt-3 text-xs text-slate-500">Date ranges include both selected dates and support up to 366 days. Business dates use Asia/Bangkok.</p>
       </section>
+
+      {query.result.status === 'loading' && <ListLoading label="dashboard" />}
+      {query.result.status === 'error' && <ListError message={query.result.message} onRetry={query.reload} />}
+      {dashboard && (
+        <div className="space-y-5">
+          <p role="status" className="text-sm font-medium text-slate-600">Sales period: {formatDashboardDate(dashboard.period.startDate)} – {formatDashboardDate(dashboard.period.endDate)}</p>
+          <SalesSummary summary={dashboard.summary} />
+          <Suspense fallback={<ListLoading label="sales charts" />}>
+            <DashboardCharts dashboard={dashboard} />
+          </Suspense>
+          <InventoryOverview summary={dashboard.summary} products={dashboard.lowStockProducts} />
+        </div>
+      )}
 
       <section aria-labelledby="workspace-title" className="mt-9">
         <h2 id="workspace-title" className="text-lg font-semibold tracking-tight text-slate-900">Workspace</h2>
