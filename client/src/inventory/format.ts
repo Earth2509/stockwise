@@ -7,7 +7,7 @@ const bangkokDateTime = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Bangkok',
 })
 
-export function formatQuantity(quantity: number) {
+export function formatQuantity(quantity: number | bigint) {
   return wholeNumber.format(quantity)
 }
 
