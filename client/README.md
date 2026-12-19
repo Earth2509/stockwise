@@ -21,7 +21,8 @@ Start PostgreSQL, configure the root `.env` with a valid JWT secret, and create 
 | `/categories` | Category creation, editing and deletion |
 | `/inventory` | Inventory balances, stock status, stock in and stock out |
 | `/inventory/:productId/movements` | Paginated stock movement history |
-| `/sales` | Sales management page foundation |
+| `/sales` | Record multi-product sales and browse paginated sales history |
+| `/sales/:saleId` | Transaction items and recorded monetary totals |
 
 The workspace routes require an authenticated Admin and share a responsive navigation layout.
 
@@ -43,6 +44,12 @@ The Inventory page displays current active-product balances and low-stock thresh
 
 Movement history includes manual stock changes and sales, with timestamps in Asia/Bangkok, quantities and balances before and after each transaction. Use product IDs to open history for archived products. The frontend refreshes the inventory list after confirmed stock movements.
 
+## Sales management
+
+The Sales page uses the protected Sales API and loads active products and their current stock balances. Admins can add up to 100 different products to a sale, edit positive whole-number quantities, remove items, and review estimated totals in THB. The frontend calculates estimates using integer cents and submits only product IDs and quantities. The backend verifies availability and pricing, creates the sale and deducts inventory within one transaction. Conflicts refresh the available products and balances while retaining the draft. When a sale outcome is uncertain, the frontend requires the Admin to review the latest sales history before submitting another sale.
+
+Sales history displays paginated transactions, newest first, with timestamps in Asia/Bangkok. Sale details use the stored unit prices, costs, quantities and totals returned by the API. After a confirmed sale, the history refreshes and the Admin can open the new transaction directly.
+
 ## File structure
 
 - `src/layouts/` contains the application shell and navigation definitions.
@@ -51,6 +58,7 @@ Movement history includes manual stock changes and sales, with timestamps in Asi
 - `src/components/` contains shared UI components.
 - `src/catalog/` contains catalog types, forms, and shared catalog controls.
 - `src/inventory/` contains inventory types, formatting, pagination, status badges and stock movement forms.
+- `src/sales/` contains sale types, the multi-product sale form, exact monetary formatting and the pending-sale marker.
 - `src/lib/` contains client API functions and request hooks.
 - `src/index.css` imports Tailwind CSS and defines the base design tokens.
 
@@ -67,6 +75,8 @@ For a browser smoke test, open a protected route while signed out and verify tha
 For catalog smoke tests, create, rename and delete an unused category. Create and edit a product, verify category filtering and pagination, check duplicate SKU and referenced-category errors, and archive the product. Confirm that a rejected session redirects to login.
 
 For inventory smoke tests, filter and paginate the inventory list. Record stock in and stock out, check balances and movement history, and attempt an insufficient-stock operation. Verify that a conflict refreshes the balance and does not create a movement. Open movement history for an archived product by ID.
+
+For sales smoke tests, add multiple products to a sale, edit quantities and verify the estimated total. Record the sale and confirm it appears in the history with the correct item quantities, line totals and gross profit. Open Inventory to verify that the balances decreased and the corresponding `SALE` movements were recorded. Try a quantity above the available stock and verify that submission is blocked. If stock changes after the form loads, verify that a rejected sale refreshes the balance and leaves the draft available for correction.
 
 Production deployments should serve the built SPA and forward `/api` to the backend. Configure the web server to serve `index.html` for client routes.
 
