@@ -196,7 +196,7 @@ Docker Compose defaults to PostgreSQL at `127.0.0.1:15432` and Adminer at `127.0
 
 ## Forecasting data preparation
 
-The Python data pipeline aggregates daily units sold using Bangkok business dates, fills zero-sales dates, validates product-level history, and prepares past-only lag and rolling features with chronological training, validation, and test periods. See the [forecasting data guide](ml-service/README.md) for setup, extraction and tests.
+The Python data pipeline aggregates daily units sold using Bangkok business dates, fills zero-sales dates, validates product-level history, and prepares past-only lag and rolling features with chronological training, validation, and test periods. Moving Average, Seasonal Naive and Random Forest models produce recursive seven-day forecasts and are compared using MAE and RMSE. See the [forecasting guide](ml-service/README.md) for setup and experiments, and the [model comparison report](docs/forecasting.md) for the evaluation method and results.
 
 ## Project structure
 
@@ -204,7 +204,7 @@ The Python data pipeline aggregates daily units sold using Bangkok business date
 | --- | --- |
 | [`client/`](client/) | React, TypeScript, and Vite frontend |
 | [`server/`](server/) | Node.js and Express API |
-| [`ml-service/`](ml-service/) | Python demand data preparation and planned forecasting service |
+| [`ml-service/`](ml-service/) | Python demand data preparation and model comparison |
 | [`database/`](database/) | PostgreSQL schema and seed data |
 | [`docs/`](docs/) | Project documentation |
 
