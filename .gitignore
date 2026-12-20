@@ -162,3 +162,6 @@ venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+
+# Generated forecasting datasets
+ml-service/data/
