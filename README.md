@@ -194,13 +194,17 @@ npm --prefix client run build
 
 Docker Compose defaults to PostgreSQL at `127.0.0.1:15432` and Adminer at `127.0.0.1:8080`. Both host ports can be configured in `.env`. The database guide covers configuration, startup, and verification. [Database setup](docs/database.md#local-database-with-docker-compose)
 
+## Forecasting data preparation
+
+The Python data pipeline aggregates daily units sold using Bangkok business dates, fills zero-sales dates, validates product-level history, and prepares past-only lag and rolling features with chronological training, validation, and test periods. See the [forecasting data guide](ml-service/README.md) for setup, extraction and tests.
+
 ## Project structure
 
 | Directory | Purpose |
 | --- | --- |
 | [`client/`](client/) | React, TypeScript, and Vite frontend |
 | [`server/`](server/) | Node.js and Express API |
-| [`ml-service/`](ml-service/) | Planned Python and FastAPI forecasting service |
+| [`ml-service/`](ml-service/) | Python demand data preparation and planned forecasting service |
 | [`database/`](database/) | PostgreSQL schema and seed data |
 | [`docs/`](docs/) | Project documentation |
 
