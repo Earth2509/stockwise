@@ -17,12 +17,8 @@ SUMMARY_COLUMNS = [
 ]
 
 
-def prepare_features(demand: pd.DataFrame, end_date: date) -> pd.DataFrame:
+def build_features(demand: pd.DataFrame) -> pd.DataFrame:
     frame = validate_daily_demand(demand)
-    cutoff = pd.Timestamp(end_date)
-    if not frame.groupby("product_id")["date"].max().eq(cutoff).all():
-        raise ValueError("Each product must end on the requested history cutoff.")
-
     frame["day_of_week"] = frame["date"].dt.dayofweek
     frame["month"] = frame["date"].dt.month
     quantities = frame.groupby("product_id", sort=False)["quantity"]
@@ -33,6 +29,26 @@ def prepare_features(demand: pd.DataFrame, end_date: date) -> pd.DataFrame:
             lambda series: series.shift(1).rolling(window, min_periods=window).mean()
         )
     frame["feature_ready"] = frame[HISTORY_FEATURES].notna().all(axis=1)
+    return frame
+
+
+def next_day_features(history: list[float], forecast_date: pd.Timestamp) -> pd.DataFrame:
+    if len(history) < max(*LAGS, *ROLLING_WINDOWS):
+        raise ValueError("Insufficient history to calculate all forecasting features.")
+    values = {
+        "day_of_week": forecast_date.dayofweek,
+        "month": forecast_date.month,
+        **{f"lag_{lag}": history[-lag] for lag in LAGS},
+        **{f"rolling_mean_{window}": sum(history[-window:]) / window for window in ROLLING_WINDOWS},
+    }
+    return pd.DataFrame([values], columns=MODEL_FEATURES)
+
+
+def prepare_features(demand: pd.DataFrame, end_date: date) -> pd.DataFrame:
+    frame = build_features(demand)
+    cutoff = pd.Timestamp(end_date)
+    if not frame.groupby("product_id")["date"].max().eq(cutoff).all():
+        raise ValueError("Each product must end on the requested history cutoff.")
 
     # All products share calendar boundaries. No random splitting or future-derived inputs.
     validation_start = cutoff - timedelta(days=2 * HORIZON - 1)

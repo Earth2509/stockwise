@@ -1,6 +1,6 @@
-# StockWise forecasting data preparation
+# StockWise demand forecasting
 
-This stage reads recorded sales from PostgreSQL and prepares one daily demand series per active product for seven-day forecasting. Python 3.12, Pandas and Psycopg provide the data pipeline. Model fitting and FastAPI integration follow in later stages.
+The forecasting pipeline reads recorded sales from PostgreSQL, prepares daily demand for active products, and compares seven-day forecasting models. Python 3.12, Pandas, Psycopg and Scikit-learn provide the data and modeling workflow. FastAPI integration follows in a later stage.
 
 ## Setup
 
@@ -53,6 +53,30 @@ The existing database seed contains only four transactions and eight sale lines.
 
 Use additional real historical sales when evaluating real forecasting accuracy. Results from synthetic data describe the simulation and should be identified as such in a portfolio demonstration.
 
+## Model comparison
+
+Run the experiment using an explicit `daily-demand.csv` input after preparing the data. For the synthetic demonstration, use:
+
+```powershell
+./.venv/Scripts/python.exe -m stockwise_ml.demo
+./.venv/Scripts/python.exe -m stockwise_ml.compare --input data/synthetic-demo/daily-demand.csv
+```
+
+For recorded sales, first run `stockwise_ml.prepare` and then use `--input data/daily-demand.csv`. Comparison results are written to `comparison/` beside the input dataset, or to the directory specified by `--output-dir`.
+
+The models use the same seven-day forecast horizon. Moving Average uses a trailing seven-day mean, Seasonal Naive repeats the same weekday from the previous week, and Random Forest Regressor uses the calendar, lag and rolling features described above. See the [model comparison report](../docs/forecasting.md) for the evaluation method, hyperparameters, sample results and model-selection decisions.
+
+| Output | Contents |
+| --- | --- |
+| `coverage.csv` | Product history and evaluation readiness |
+| `predictions.csv` | Actual and forecast quantities for each product, model, held-out period and date |
+| `metrics-by-product.csv` | MAE and RMSE per product, model and evaluation period |
+| `metrics-overall.csv` | Pooled MAE and RMSE per model and evaluation period |
+| `selected-models.csv` | Validation-selected model and its validation and test errors per product |
+| `forecasts.csv` | Seven predicted quantities per eligible product after the dataset cutoff, with model name and test errors |
+
+Products with insufficient history remain in the coverage report. If no products are eligible, including when the input dataset has no observations, the command writes the coverage report and empty result files, replacing any previous results for that output directory before exiting with an informative error. Generated comparisons stay in `ml-service/data/` by default and are ignored by Git.
+
 ## Tests
 
 From `ml-service/`, run:
@@ -69,4 +93,7 @@ For PostgreSQL integration coverage, set `STOCKWISE_TEST_DATABASE_URL` to a dedi
 - `stockwise_ml/features.py` creates past-only features, assigns chronological splits and summarizes available history.
 - `stockwise_ml/prepare.py` provides the command-line entry point and writes CSV datasets.
 - `stockwise_ml/demo.py` generates the separate synthetic dataset for demonstration and testing.
+- `stockwise_ml/models.py` implements Moving Average, Seasonal Naive and Random Forest forecasts.
+- `stockwise_ml/evaluation.py` evaluates each model across held-out horizons, selects a model per product and produces the next seven-day forecasts.
+- `stockwise_ml/compare.py` provides the model comparison command and exports results.
 - `tests/` contains data validation, feature leakage and PostgreSQL integration tests.
