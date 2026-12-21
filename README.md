@@ -265,6 +265,10 @@ Forecast demands are decimal strings with three fractional digits. Calculated wh
 
 Unavailable recommendations return null for the calculated quantities and `shouldReorder`. The endpoint returns `400` for invalid IDs, `401` for missing or invalid credentials, and `404` for unknown or inactive products.
 
+## Demo dataset
+
+See the [demo dataset guide](docs/demo.md) to create an isolated PostgreSQL database with 25 products and 180 days of synthetic sales for portfolio demonstrations.
+
 ## Automated testing and security
 
 See the [security and testing guide](docs/security.md) for the automated checks, CI workflow, and security controls.
