@@ -23,6 +23,7 @@ Start PostgreSQL, configure the root `.env` with a valid JWT secret, and create 
 | `/inventory/:productId/movements` | Paginated stock movement history |
 | `/sales` | Record multi-product sales and browse paginated sales history |
 | `/sales/:saleId` | Transaction items and recorded monetary totals |
+| `/forecasting` | Product-level seven-day forecasts, recent actual demand and reorder recommendations |
 
 The workspace routes require an authenticated Admin and share a responsive navigation layout.
 
@@ -56,6 +57,14 @@ The Dashboard uses the protected `GET /api/dashboard` endpoint. Its default peri
 
 Current inventory metrics and the low-stock preview remain independent of the selected sales period. Low-stock totals include out-of-stock products, and at most ten products appear in the preview. The dashboard provides loading, retry, and empty-sales states.
 
+## Forecasting
+
+The Forecasting page uses the authenticated product catalog, Forecast API, and Reorder Recommendation API. Select an active product to view up to 14 completed daily demand observations, its latest saved seven-day forecast, model name, MAE and RMSE, current stock, reorder point, safety stock, target stock and suggested order quantity.
+
+Start FastAPI using the [forecast service guide](../ml-service/README.md#fastapi-forecast-service) before generating forecasts. Generation is explicit and reads the resulting forecast and recommendation again after saving. The refresh control reloads current demand and inventory using saved forecasts. Recommendations are displayed only when the separately fetched forecast run and business date agree. A product with fewer than seven completed history days cannot generate a forecast. The page handles missing, stale, incomplete, or unavailable data and displays service errors with retry and refresh controls.
+
+The chart plots recent actual demand and saved forecast quantities. Its daily data table and model/reorder metrics preserve the exact decimal and integer strings provided by the backend. The Forecasting page is accessible from the protected workspace navigation.
+
 ## File structure
 
 - `src/layouts/` contains the application shell and navigation definitions.
@@ -66,7 +75,8 @@ Current inventory metrics and the low-stock preview remain independent of the se
 - `src/inventory/` contains inventory types, formatting, pagination, status badges and stock movement forms.
 - `src/sales/` contains sale types, the multi-product sale form, exact monetary formatting and the pending-sale marker.
 - `src/dashboard/` contains analytics types, date-range validation, metric views, and Recharts visualizations.
-- `src/lib/` contains client API functions and request hooks.
+- `src/forecasting/` contains forecast types, product views, model metrics, reorder guidance, and demand charts.
+- `src/lib/` contains client API functions, request hooks, and catalog pagination.
 - `src/index.css` imports Tailwind CSS and defines the base design tokens.
 
 ## Checks
@@ -86,6 +96,8 @@ For inventory smoke tests, filter and paginate the inventory list. Record stock 
 For sales smoke tests, add multiple products to a sale, edit quantities and verify the estimated total. Record the sale and confirm it appears in the history with the correct item quantities, line totals and gross profit. Open Inventory to verify that the balances decreased and the corresponding `SALE` movements were recorded. Try a quantity above the available stock and verify that submission is blocked. If stock changes after the form loads, verify that a rejected sale refreshes the balance and leaves the draft available for correction.
 
 For dashboard smoke tests, open the Dashboard and verify the default seven-day period. With the seed data, apply November 1–6, 2026 and check four sales, 15 units, THB 23,270.00 revenue, THB 16,880.00 cost, THB 6,390.00 gross profit, five active products and two low-stock products. Check the daily chart, daily data table and top-product ranking. Apply an empty historical range and verify zero sales metrics and the current inventory counts. Try reversed dates and a range longer than 366 days, reset to the latest seven days, and use the refresh button. Check the page at desktop and mobile widths.
+
+For forecasting smoke tests, sign in and navigate to Forecasting. Select a product with at least seven completed history days, generate a forecast, verify seven forecast dates and the reorder recommendation, and open the daily demand table. Switch products to verify product-specific data, check a newly created product with insufficient history, and refresh a saved forecast with the ML service stopped. Check both desktop and mobile widths.
 
 Production deployments should serve the built SPA and forward `/api` to the backend. Configure the web server to serve `index.html` for client routes.
 

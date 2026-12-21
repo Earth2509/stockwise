@@ -8,21 +8,12 @@ import type { InventoryItem } from '../inventory/types'
 import { ApiError, useAuthenticatedApi } from '../lib/useAuthenticatedApi'
 import { useApiMutation } from '../lib/useApiMutation'
 import { useApiQuery } from '../lib/useApiQuery'
+import { loadAllPages } from '../lib/loadAllPages'
 import { formatCents, formatMoney, toCents } from './money'
 import { clearPendingSale, markPendingSale } from './pendingSale'
 import type { Sale, SaleLine } from './types'
 
 const maxLines = 100
-const catalogPageSize = 100
-
-async function loadAll<T>(fetchPage: (offset: number) => Promise<T[]>) {
-  const records: T[] = []
-  for (let offset = 0; ; offset += catalogPageSize) {
-    const page = await fetchPage(offset)
-    records.push(...page)
-    if (page.length < catalogPageSize) return records
-  }
-}
 
 type DraftLine = { product: Product; quantity: string }
 
@@ -39,8 +30,8 @@ export function SaleForm({ onCancel, onRecorded, onUnconfirmed }: {
 
   const loadCatalog = useCallback(async (signal: AbortSignal) => {
     const [products, inventory] = await Promise.all([
-      loadAll(async (offset) => (await request<{ products: Product[] }>(`/products?limit=${catalogPageSize}&offset=${offset}`, { signal })).products),
-      loadAll(async (offset) => (await request<{ inventory: InventoryItem[] }>(`/inventory?limit=${catalogPageSize}&offset=${offset}`, { signal })).inventory),
+      loadAllPages(async (limit, offset) => (await request<{ products: Product[] }>(`/products?limit=${limit}&offset=${offset}`, { signal })).products),
+      loadAllPages(async (limit, offset) => (await request<{ inventory: InventoryItem[] }>(`/inventory?limit=${limit}&offset=${offset}`, { signal })).inventory),
     ])
     return { products, balances: new Map(inventory.map((item) => [item.productId, item.quantityOnHand])) }
   }, [request])

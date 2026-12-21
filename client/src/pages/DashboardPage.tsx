@@ -94,7 +94,7 @@ export function DashboardPage() {
 
       <section aria-labelledby="workspace-title" className="mt-9">
         <h2 id="workspace-title" className="text-lg font-semibold tracking-tight text-slate-900">Workspace</h2>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
           {workspaceSections.map(({ path, label, description, icon: Icon }) => (
             <Link
               key={path}

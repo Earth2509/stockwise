@@ -122,3 +122,38 @@ export async function getLatestForecast(productId) {
   if (!rows.length) throw new ForecastError(404, 'Active product not found');
   return rows[0].productId === null ? null : formatForecast(rows);
 }
+
+export async function getDemandHistory(productId) {
+  const { rows: [history] } = await pool.query(
+    `WITH period AS (
+       SELECT p.id AS product_id,
+              (statement_timestamp() AT TIME ZONE 'Asia/Bangkok')::date AS as_of_date,
+              greatest((p.created_at AT TIME ZONE 'Asia/Bangkok')::date,
+                       (statement_timestamp() AT TIME ZONE 'Asia/Bangkok')::date - 14) AS start_date
+       FROM products AS p
+       WHERE p.id = $1 AND p.deleted_at IS NULL
+     ), daily_sales AS (
+       SELECT (s.sold_at AT TIME ZONE 'Asia/Bangkok')::date AS sale_date,
+              sum(i.quantity::numeric) AS quantity
+       FROM period AS p
+       JOIN sale_items AS i ON i.product_id = p.product_id
+       JOIN sales AS s ON s.id = i.sale_id
+       WHERE s.sold_at >= (p.start_date::timestamp AT TIME ZONE 'Asia/Bangkok')
+         AND s.sold_at < (p.as_of_date::timestamp AT TIME ZONE 'Asia/Bangkok')
+       GROUP BY sale_date
+     )
+     SELECT p.product_id AS "productId", to_char(p.as_of_date, 'YYYY-MM-DD') AS "asOfDate",
+            coalesce((
+              SELECT jsonb_agg(jsonb_build_object(
+                'date', to_char(p.start_date + offsets.day_offset, 'YYYY-MM-DD'),
+                'quantity', coalesce(d.quantity, 0)::text
+              ) ORDER BY offsets.day_offset)
+              FROM generate_series(0, p.as_of_date - p.start_date - 1) AS offsets(day_offset)
+              LEFT JOIN daily_sales AS d ON d.sale_date = p.start_date + offsets.day_offset
+            ), '[]'::jsonb) AS actuals
+     FROM period AS p`,
+    [productId],
+  );
+  if (!history) throw new ForecastError(404, 'Active product not found');
+  return history;
+}

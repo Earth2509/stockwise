@@ -1,4 +1,4 @@
-import { Boxes, Package, ReceiptText, Tags } from 'lucide-react'
+import { Boxes, Package, ReceiptText, Tags, TrendingUp } from 'lucide-react'
 
 export const workspaceSections = [
   {
@@ -24,6 +24,12 @@ export const workspaceSections = [
     label: 'Sales',
     description: 'Record sales and review transaction history.',
     icon: ReceiptText,
+  },
+  {
+    path: '/forecasting',
+    label: 'Forecasting',
+    description: 'Forecast demand and review reorder recommendations.',
+    icon: TrendingUp,
   },
 ] as const
 
