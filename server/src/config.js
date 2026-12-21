@@ -19,6 +19,10 @@ function readPort(name, fallback) {
 const developmentOrigins = 'http://127.0.0.1:5173,http://localhost:5173';
 
 const jwtSecret = process.env.JWT_SECRET;
+const mlServiceTimeoutMs = Number(process.env.ML_SERVICE_TIMEOUT_MS ?? 30000);
+if (!Number.isInteger(mlServiceTimeoutMs) || mlServiceTimeoutMs < 1 || mlServiceTimeoutMs > 120000) {
+  throw new Error('ML_SERVICE_TIMEOUT_MS must be between 1 and 120000.');
+}
 
 export const config = {
   jwtSecret: Buffer.byteLength(jwtSecret?.trim() ?? '', 'utf8') >= 32 ? jwtSecret : undefined,
@@ -28,6 +32,8 @@ export const config = {
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean),
+  mlServiceUrl: process.env.ML_SERVICE_URL ?? 'http://127.0.0.1:8000',
+  mlServiceTimeoutMs,
   postgres: {
     host: process.env.POSTGRES_HOST ?? '127.0.0.1',
     port: readPort('POSTGRES_HOST_PORT', 15432),

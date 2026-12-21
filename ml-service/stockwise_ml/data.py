@@ -23,7 +23,7 @@ WITH bounds AS (
     SELECT p.id AS product_id,
            greatest(b.start_date, (p.created_at AT TIME ZONE 'Asia/Bangkok')::date) AS first_date
     FROM products AS p CROSS JOIN bounds AS b
-    WHERE p.created_at < ((b.end_date + 1)::timestamp AT TIME ZONE 'Asia/Bangkok')
+    WHERE (%(product_id)s::integer IS NULL OR p.id = %(product_id)s) AND p.created_at < ((b.end_date + 1)::timestamp AT TIME ZONE 'Asia/Bangkok')
       AND (p.deleted_at IS NULL OR p.deleted_at >= ((b.end_date + 1)::timestamp AT TIME ZONE 'Asia/Bangkok'))
 ), daily_sales AS (
     SELECT i.product_id, (s.sold_at AT TIME ZONE 'Asia/Bangkok')::date AS sale_date,
@@ -71,10 +71,10 @@ def connect_database() -> psycopg.Connection:
     return connection
 
 
-def extract_daily_demand(connection: psycopg.Connection, start_date: date, end_date: date) -> pd.DataFrame:
+def extract_daily_demand(connection: psycopg.Connection, start_date: date, end_date: date, *, product_id: int | None = None) -> pd.DataFrame:
     validate_period(start_date, end_date)
     with connection.cursor() as cursor:
-        cursor.execute(DAILY_DEMAND_SQL, {"start_date": start_date, "end_date": end_date})
+        cursor.execute(DAILY_DEMAND_SQL, {"start_date": start_date, "end_date": end_date, "product_id": product_id})
         rows = cursor.fetchall()
     return validate_daily_demand(pd.DataFrame(rows, columns=DAILY_COLUMNS))
 

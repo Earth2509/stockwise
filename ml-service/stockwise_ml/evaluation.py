@@ -55,7 +55,7 @@ def evaluate_horizon(model_name: str, history: pd.DataFrame, targets: pd.DataFra
     return predictions[PREDICTION_COLUMNS], metrics
 
 
-def compare_models(demand: pd.DataFrame) -> ComparisonResult:
+def compare_models(demand: pd.DataFrame, *, skip_first_forecast_day: bool = False) -> ComparisonResult:
     daily = validate_daily_demand(demand)
     prepared = daily if daily.empty else prepare_features(daily, daily["date"].max().date())
     coverage = summarize_history(prepared)
@@ -96,7 +96,7 @@ def compare_models(demand: pd.DataFrame) -> ComparisonResult:
             "test_rmse": test_scores[selected]["rmse"],
         })
         # Refit the selected model on all completed observations for the next live horizon.
-        final = forecast_next_seven(selected, product[DAILY_COLUMNS]).assign(
+        final = forecast_next_seven(selected, product[DAILY_COLUMNS], skip_first_day=skip_first_forecast_day).assign(
             product_id=int(product_id), model_name=selected,
             mae=test_scores[selected]["mae"], rmse=test_scores[selected]["rmse"],
         )

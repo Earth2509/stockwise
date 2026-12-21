@@ -40,13 +40,13 @@ def fit_random_forest(history: pd.DataFrame) -> RandomForestRegressor:
     return model
 
 
-def forecast_next_seven(model_name: str, demand: pd.DataFrame) -> pd.DataFrame:
-    """Fit the requested model using only the supplied history and predict its next seven dates."""
+def forecast_next_seven(model_name: str, demand: pd.DataFrame, *, skip_first_day: bool = False) -> pd.DataFrame:
+    """Predict seven dates, optionally bridging one day after the supplied history."""
     history = validate_daily_demand(demand)
     if history["product_id"].nunique() != 1 or len(history) < HORIZON:
         raise ValueError("A forecast requires one product with at least seven consecutive history dates.")
     quantities = history["quantity"].astype(float).tolist()
-    dates = pd.date_range(history["date"].iloc[-1] + timedelta(days=1), periods=HORIZON)
+    dates = pd.date_range(history["date"].iloc[-1] + timedelta(days=1), periods=HORIZON + int(skip_first_day))
 
     predict: Callable[[list[float], pd.Timestamp], float]
     if model_name == "moving_average":
@@ -69,4 +69,5 @@ def forecast_next_seven(model_name: str, demand: pd.DataFrame) -> pd.DataFrame:
         predictions.append(prediction)
         # Forecasts within the horizon become inputs to later predictions.
         quantities.append(prediction)
-    return pd.DataFrame({"forecast_date": dates, "predicted_quantity": predictions})
+    start = int(skip_first_day)
+    return pd.DataFrame({"forecast_date": dates[start:], "predicted_quantity": predictions[start:]})

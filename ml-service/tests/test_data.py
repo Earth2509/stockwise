@@ -61,6 +61,8 @@ class DemandDatabaseTests(unittest.TestCase):
                 demand = extract_daily_demand(connection, start, end)
                 self.assertEqual(len(demand), 30)
                 self.assertEqual(int(demand["quantity"].sum()), 15)
+                filtered = extract_daily_demand(connection, start, end, product_id=1)
+                pd.testing.assert_frame_equal(filtered, demand[demand["product_id"] == 1].reset_index(drop=True))
                 self.assertEqual(demand.loc[demand["product_id"] == 1, "quantity"].tolist(), [1, 0, 0, 2, 0, 0])
 
                 new_product = connection.execute("""

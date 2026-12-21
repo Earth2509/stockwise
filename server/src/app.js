@@ -10,6 +10,7 @@ import { productsRouter } from './catalog/products.js';
 import { inventoryRouter } from './inventory/router.js';
 import { salesRouter } from './sales/router.js';
 import { dashboardRouter } from './dashboard/router.js';
+import { forecastsRouter } from './forecasts/router.js';
 
 export const app = express();
 
@@ -40,6 +41,7 @@ app.use('/api/products', productsRouter);
 app.use('/api/inventory', inventoryRouter);
 app.use('/api/sales', salesRouter);
 app.use('/api/dashboard', dashboardRouter);
+app.use('/api/forecasts', forecastsRouter);
 
 app.use((_request, response) => {
   response.status(404).json({ error: 'Not Found' });
