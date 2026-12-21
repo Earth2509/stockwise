@@ -4,7 +4,7 @@ export function normalizeEmail(value) {
   if (typeof value !== 'string') return null;
 
   const email = value.trim().toLowerCase();
-  return Buffer.byteLength(email, 'utf8') <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+  return Buffer.byteLength(email, 'utf8') <= 254 && !/[\x00-\x1F\x7F]/.test(email) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
     ? email
     : null;
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { setTimeout as delay } from 'node:timers/promises';
 import { after, before, test } from 'node:test';
 import { createTestApi } from '../test-support/database.js';
 
@@ -24,6 +25,7 @@ before(async () => {
       response.writeHead(behavior === 'unavailable' ? 503 : 422);
       return response.end();
     }
+    if (behavior === 'timeout') await delay(2500);
     if (behavior === 'wrong-date') predictions[0].forecastDate = runDate;
     if (behavior === 'wrong-product') result.productId += 1;
     if (behavior === 'invalid-quantity') predictions[6].predictedQuantity = '-1.000';
@@ -36,6 +38,7 @@ before(async () => {
   });
   await new Promise((resolve) => mlServer.listen(0, '127.0.0.1', resolve));
   process.env.ML_SERVICE_URL = `http://127.0.0.1:${mlServer.address().port}`;
+  process.env.ML_SERVICE_TIMEOUT_MS = '2000';
   fixture = await createTestApi();
 });
 
@@ -94,6 +97,16 @@ test('upstream errors and invalid forecast results leave previous forecasts inta
     assert.equal(await rowCount(1), 14);
   }
   behavior = 'valid';
+});
+
+test('forecast service timeout returns 503 and preserves prior forecasts', async () => {
+  behavior = 'timeout';
+  try {
+    await admin('post', '/api/forecasts/1').expect(503);
+    assert.equal(await rowCount(1), 14);
+  } finally {
+    behavior = 'valid';
+  }
 });
 
 test('database constraint failure rolls back every forecast point', async () => {

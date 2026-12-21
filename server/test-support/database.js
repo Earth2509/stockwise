@@ -54,7 +54,7 @@ export async function createTestApi() {
     const api = supertest(app);
     const login = await api.post('/api/auth/login').send({ email, password }).expect(200);
     const token = login.body.token;
-    return { pool, api, token, close };
+    return { pool, api, token, email, password, close };
   } catch (error) {
     await close();
     throw error;

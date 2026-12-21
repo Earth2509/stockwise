@@ -42,6 +42,8 @@ services:
 
   ml-service:
     build: ./ml-service
+    security_opt:
+      - no-new-privileges:true
     environment:
       POSTGRES_HOST: postgres
       POSTGRES_HOST_PORT: 5432

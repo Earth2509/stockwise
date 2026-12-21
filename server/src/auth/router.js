@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import { rateLimit } from 'express-rate-limit';
 import { config } from '../config.js';
 import { pool } from '../db/pool.js';
+import { parseId } from '../validation.js';
 import { isBcryptPassword, normalizeEmail } from './credentials.js';
 
 const algorithm = 'HS256';
@@ -34,8 +35,10 @@ export async function requireAdmin(request, response, next) {
     return unauthorized(response);
   }
 
-  const userId = Number(claims?.sub);
-  if (!Number.isInteger(userId) || userId < 1 || userId > 2147483647 || !Number.isInteger(claims.exp)) {
+  const userId = parseId(claims?.sub);
+  const now = Math.floor(Date.now() / 1000);
+  if (userId === null || !Number.isInteger(claims.iat) || !Number.isInteger(claims.exp) ||
+      claims.iat < 1 || claims.iat > now || claims.exp <= claims.iat || claims.exp - claims.iat > expiresIn) {
     return unauthorized(response);
   }
 
@@ -62,8 +65,14 @@ authRouter.post('/login', loginLimit, async (request, response) => {
     return response.status(503).json({ error: 'Authentication is unavailable' });
   }
 
-  const email = normalizeEmail(request.body?.email);
-  const password = request.body?.password;
+  const body = request.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body) ||
+      Object.keys(body).some((field) => field !== 'email' && field !== 'password')) {
+    return response.status(400).json({ error: 'A valid email and password are required' });
+  }
+
+  const email = normalizeEmail(body.email);
+  const password = body.password;
   if (!email || !isBcryptPassword(password)) {
     return response.status(400).json({ error: 'A valid email and password are required' });
   }

@@ -16,8 +16,13 @@ import { reorderRouter } from './reorder/router.js';
 export const app = express();
 
 app.use(helmet());
+app.use('/api', (_request, response, next) => {
+  // Protect authenticated responses and errors, including failures before route handlers.
+  response.set('Cache-Control', 'no-store');
+  next();
+});
 app.use(cors({ origin: config.corsOrigins }));
-app.use(express.json());
+app.use(express.json({ limit: '100kb' }));
 
 app.get('/api/health', (_request, response) => {
   response.status(200).json({ status: 'ok' });
