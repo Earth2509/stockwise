@@ -223,6 +223,45 @@ The API returns `400` for invalid requests, `401` for missing or invalid credent
 
 See the [forecast service guide](ml-service/README.md#fastapi-forecast-service) for the internal API and local development.
 
+## Reorder Recommendation API
+
+Send `Authorization: Bearer <token>` with `GET /api/reorder-recommendations/:productId` to retrieve replenishment guidance for an active product. Generate the product's forecast using the Forecast API first.
+
+The API reads the latest forecast, the product's configured lead time, and current inventory in one PostgreSQL snapshot. It uses the Bangkok business date to determine forecast freshness and calculates guidance for the upcoming days. Recommendations are read-only and recalculate when the stock balance or lead time changes.
+
+### Calculation policy
+
+The seven-day forecast supplies the expected demand for the first seven upcoming dates. For longer periods, each extra day uses the mean of the seven forecast quantities. This is a planning assumption for demand beyond the model's horizon.
+
+| Measure | Calculation |
+| --- | --- |
+| Average daily demand | Sum of the seven predictions / 7 |
+| Lead-time demand | Expected total demand over the product's lead time |
+| Safety stock | Round up two days of average daily demand to whole units |
+| Reorder point | Round up lead-time demand to whole units, then add safety stock |
+| Target stock | Round up expected demand over lead time plus a seven-day review period, then add safety stock |
+| Recommended order quantity | When stock is at or below the reorder point and below target stock, order target stock minus current stock. Otherwise, order zero. |
+
+The two-day safety stock and seven-day review period are fixed planning assumptions for the single-warehouse project. The existing low-stock threshold continues to drive inventory alerts independently. Expected demand is retained at full precision during calculation. Whole-unit decisions are rounded upward.
+
+For example, a forecast of 1, 2, 3, 4, 5, 6 and 7 units with a three-day lead time gives a lead-time demand of 6, safety stock of 8, reorder point of 14, and target stock of 48. With 14 units on hand, 34 units are recommended. With 15 units on hand, no order is recommended.
+
+### Response
+
+The endpoint returns `200` with `{ recommendation }`. The object includes `productId`, `quantityOnHand`, `leadTimeDays`, `asOfDate`, `forecastRunAt`, `modelName`, `safetyStockDays`, `reviewPeriodDays` and `status`, plus the calculated fields `forecastDemand7Days`, `averageDailyDemand`, `leadTimeDemand`, `safetyStock`, `reorderPoint`, `targetStock`, `shouldReorder` and `recommendedOrderQuantity`.
+
+Forecast demands are decimal strings with three fractional digits. Calculated whole-unit quantities are integer strings to preserve exact values for large lead times and demand. The current inventory balance and lead time remain numbers.
+
+| Status | Meaning |
+| --- | --- |
+| `available` | A complete forecast for the current Bangkok date and an inventory balance are available. |
+| `forecast_required` | No forecast exists yet, including products with insufficient historical data. Generate a forecast when sufficient history is available. |
+| `forecast_stale` | The latest run is from a different business date. Generate a fresh forecast. |
+| `forecast_incomplete` | The latest run contains fewer than seven forecast points. Generate a complete forecast. |
+| `inventory_unavailable` | The product has no inventory record. |
+
+Unavailable recommendations return null for the calculated quantities and `shouldReorder`. The endpoint returns `400` for invalid IDs, `401` for missing or invalid credentials, and `404` for unknown or inactive products.
+
 ## Project structure
 
 | Directory | Purpose |
