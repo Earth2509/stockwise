@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { requireAdmin } from '../auth/router.js';
 import { parseId } from '../validation.js';
-import { ForecastError, generateForecast, getLatestForecast } from './service.js';
+import { ForecastError, generateForecast, getDemandHistory, getLatestForecast } from './service.js';
 
 export const forecastsRouter = Router();
 forecastsRouter.use(requireAdmin);
@@ -16,6 +16,15 @@ forecastsRouter.post('/:productId', async (request, response) => {
 
   const forecast = await generateForecast(productId);
   return response.status(201).location(`/api/forecasts/${productId}`).json({ forecast });
+});
+
+forecastsRouter.get('/:productId/history', async (request, response) => {
+  const productId = parseId(request.params.productId);
+  if (productId === null) return response.status(400).json({ error: 'Invalid product ID' });
+
+  const history = await getDemandHistory(productId);
+  response.set('Cache-Control', 'no-store');
+  return response.json({ history });
 });
 
 forecastsRouter.get('/:productId', async (request, response) => {

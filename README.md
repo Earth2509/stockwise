@@ -181,7 +181,7 @@ npm.cmd --prefix server test
 
 ## Frontend development
 
-The frontend uses Tailwind CSS and React Router for the responsive application shell, protected Admin routes, product and category management, inventory management, and sales management. The dashboard displays sales trends, top products, and current inventory metrics using the Dashboard API and Recharts. Start PostgreSQL, the backend on port 4000, and the frontend on port 5173. Create an Admin as described in [Admin authentication](#admin-authentication) and sign in through the frontend. The Vite development server forwards `/api` to the backend. See the [frontend setup guide](client/README.md) for routes, configuration, and checks.
+The frontend uses Tailwind CSS and React Router for the responsive application shell, protected Admin routes, product and category management, inventory management, sales management, and forecasting. The dashboard displays sales trends, top products, and current inventory metrics using the Dashboard API and Recharts. The Forecasting page shows product-specific actual and predicted demand, model metrics, and reorder guidance. Start PostgreSQL, the backend on port 4000, and the frontend on port 5173. Create an Admin as described in [Admin authentication](#admin-authentication) and sign in through the frontend. The Vite development server forwards `/api` to the backend. See the [frontend setup guide](client/README.md) for routes, configuration, and checks.
 
 ### Frontend checks
 
@@ -214,12 +214,15 @@ Send an Admin bearer token for both endpoints.
 | --- | --- | --- |
 | `POST` | `/api/forecasts/:productId` | `201` with `{ forecast }` and seven saved predictions |
 | `GET` | `/api/forecasts/:productId` | `200` with the latest saved `{ forecast }`, or `{ forecast: null }` |
+| `GET` | `/api/forecasts/:productId/history` | `200` with `{ history }` containing recent actual demand |
 
 The POST accepts an empty body and calculates a new forecast for an active product. The response contains `productId`, `runAt`, `modelName`, `mae`, `rmse`, and seven `predictions` with `forecastDate` and `predictedQuantity`. Quantities and error metrics are decimal strings with three fractional digits.
 
 Live forecasts use up to 180 completed Bangkok business dates. The seven saved predictions cover tomorrow through seven days after the run date. A recursive prediction for the unfinished day bridges the gap. If history is too short for model comparison but spans at least seven days, the service uses Moving Average with null MAE and RMSE. The API stores all seven rows atomically and preserves earlier runs.
 
 The API returns `400` for invalid requests, `401` for missing or invalid credentials, `404` for an unknown or inactive product, `422` for insufficient or unsupported demand data, `502` for an invalid service response, and `503` when the forecast service is unavailable. Saved forecasts remain accessible even when the ML service is offline.
+
+The history endpoint returns `productId`, the current Bangkok `asOfDate`, and up to 14 completed daily `actuals` with `date` and `quantity` as an exact integer string. History starts on the product creation date, fills dates without sales with zero, and excludes the unfinished current business day. Unknown or inactive products return `404`.
 
 See the [forecast service guide](ml-service/README.md#fastapi-forecast-service) for the internal API and local development.
 

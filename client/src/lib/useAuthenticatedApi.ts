@@ -20,6 +20,7 @@ type ApiOptions = {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
   body?: unknown
   signal: AbortSignal
+  timeoutMs?: number
 }
 
 export function useAuthenticatedApi() {
@@ -38,7 +39,7 @@ export function useAuthenticatedApi() {
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       cache: 'no-store',
       redirect: 'error',
-      signal: AbortSignal.any([options.signal, AbortSignal.timeout(15000)]),
+      signal: AbortSignal.any([options.signal, AbortSignal.timeout(options.timeoutMs ?? 15000)]),
     })
 
     if (response.status === 401 && !options.signal.aborted) logout()

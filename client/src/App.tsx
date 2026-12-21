@@ -3,6 +3,7 @@ import { AuthProvider } from './auth/AuthProvider'
 import { GuestOnly, RequireAuth } from './auth/AuthRoutes'
 import { AppLayout } from './layouts/AppLayout'
 import { DashboardPage } from './pages/DashboardPage'
+import { ForecastingPage } from './pages/ForecastingPage'
 import { ProductsPage } from './pages/ProductsPage'
 import { CategoriesPage } from './pages/CategoriesPage'
 import { InventoryPage } from './pages/InventoryPage'
@@ -29,6 +30,7 @@ export default function App() {
               <Route path="/inventory/:productId/movements" element={<InventoryHistoryPage />} />
               <Route path="/sales" element={<SalesPage />} />
               <Route path="/sales/:saleId" element={<SaleDetailPage />} />
+              <Route path="/forecasting" element={<ForecastingPage />} />
               <Route path="*" element={<NotFoundPage />} />
             </Route>
           </Route>
