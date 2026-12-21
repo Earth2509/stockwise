@@ -45,6 +45,7 @@ jobs:
       - name: Install ML dependencies in an isolated environment
         run: |
           python -m venv "$RUNNER_TEMP/stockwise-ml"
+          "$RUNNER_TEMP/stockwise-ml/bin/python" -m pip install --upgrade pip
           "$RUNNER_TEMP/stockwise-ml/bin/python" -m pip install -r ml-service/requirements.txt
           printf 'ML_PYTHON=%s\n' "$RUNNER_TEMP/stockwise-ml/bin/python" >> "$GITHUB_ENV"
 
@@ -96,6 +97,7 @@ jobs:
       - name: Audit installed ML dependencies
         run: |
           python -m venv "$RUNNER_TEMP/stockwise-audit"
+          "$RUNNER_TEMP/stockwise-audit/bin/python" -m pip install --upgrade pip
           "$RUNNER_TEMP/stockwise-audit/bin/python" -m pip install pip-audit
           ml_packages="$("$ML_PYTHON" -c 'import site; print(site.getsitepackages()[0])')"
           "$RUNNER_TEMP/stockwise-audit/bin/pip-audit" --path "$ml_packages" --strict --timeout 15
