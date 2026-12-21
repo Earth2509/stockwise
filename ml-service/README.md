@@ -77,6 +77,38 @@ The models use the same seven-day forecast horizon. Moving Average uses a traili
 
 Products with insufficient history remain in the coverage report. If no products are eligible, including when the input dataset has no observations, the command writes the coverage report and empty result files, replacing any previous results for that output directory before exiting with an informative error. Generated comparisons stay in `ml-service/data/` by default and are ignored by Git.
 
+## FastAPI forecast service
+
+From the repository root, start the database and service:
+
+```sh
+docker compose up -d --build --wait postgres ml-service
+```
+
+For local Python development, install the dependencies as described above, then run from `ml-service/` with the PostgreSQL settings in the root `.env`:
+
+```powershell
+./.venv/Scripts/python.exe -m uvicorn stockwise_ml.api:app --host 127.0.0.1 --port 8000
+```
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| GET | `/health` | Process health |
+| GET | `/ready` | PostgreSQL connectivity; returns 503 when unavailable |
+| POST | `/forecast` | Calculate a seven-day forecast for an active product |
+
+Open `http://127.0.0.1:8000/docs` for the OpenAPI interface. The internal POST accepts the product ID and Bangkok run date:
+
+```json
+{"productId": 1, "runDate": "2026-12-20"}
+```
+
+The response contains the same product ID and run date, a model name, nullable MAE and RMSE, and exactly seven forecast points for the days after the run date. Each quantity and non-null metric is a three-decimal string within PostgreSQL's supported numeric range.
+
+The service reads up to 180 completed days from PostgreSQL. For products eligible for comparison, model selection uses validation scores and reports held-out test scores. Products with at least seven days but insufficient comparison history use Moving Average and return null metrics. Products with fewer than seven days return 422. The model predicts the run date recursively to bridge the unfinished business day, then returns the next seven dates.
+
+The ML service reads history using a read-only database connection. Express authenticates the Admin, validates the service response, and saves the seven predictions together. The ML service is bound to the host loopback interface by Compose.
+
 ## Tests
 
 From `ml-service/`, run:
@@ -96,4 +128,5 @@ For PostgreSQL integration coverage, set `STOCKWISE_TEST_DATABASE_URL` to a dedi
 - `stockwise_ml/models.py` implements Moving Average, Seasonal Naive and Random Forest forecasts.
 - `stockwise_ml/evaluation.py` evaluates each model across held-out horizons, selects a model per product and produces the next seven-day forecasts.
 - `stockwise_ml/compare.py` provides the model comparison command and exports results.
-- `tests/` contains data validation, feature leakage and PostgreSQL integration tests.
+- `stockwise_ml/api.py` exposes health, readiness, and validated forecast endpoints.
+- `tests/` contains data validation, feature leakage, model, API and PostgreSQL integration tests.

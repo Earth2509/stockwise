@@ -198,13 +198,38 @@ Docker Compose defaults to PostgreSQL at `127.0.0.1:15432` and Adminer at `127.0
 
 The Python data pipeline aggregates daily units sold using Bangkok business dates, fills zero-sales dates, validates product-level history, and prepares past-only lag and rolling features with chronological training, validation, and test periods. Moving Average, Seasonal Naive and Random Forest models produce recursive seven-day forecasts and are compared using MAE and RMSE. See the [forecasting guide](ml-service/README.md) for setup and experiments, and the [model comparison report](docs/forecasting.md) for the evaluation method and results.
 
+## Forecast API
+
+Start the forecast service alongside PostgreSQL using Docker Compose:
+
+```sh
+docker compose up -d --build --wait postgres ml-service
+```
+
+The service listens on port 8000 by default. If the host port changes, update both `ML_SERVICE_HOST_PORT` and `ML_SERVICE_URL` in the local `.env`. The Express API calls FastAPI using this URL; the browser only needs the Express API.
+
+Send an Admin bearer token for both endpoints.
+
+| Method | Endpoint | Result |
+| --- | --- | --- |
+| `POST` | `/api/forecasts/:productId` | `201` with `{ forecast }` and seven saved predictions |
+| `GET` | `/api/forecasts/:productId` | `200` with the latest saved `{ forecast }`, or `{ forecast: null }` |
+
+The POST accepts an empty body and calculates a new forecast for an active product. The response contains `productId`, `runAt`, `modelName`, `mae`, `rmse`, and seven `predictions` with `forecastDate` and `predictedQuantity`. Quantities and error metrics are decimal strings with three fractional digits.
+
+Live forecasts use up to 180 completed Bangkok business dates. The seven saved predictions cover tomorrow through seven days after the run date. A recursive prediction for the unfinished day bridges the gap. If history is too short for model comparison but spans at least seven days, the service uses Moving Average with null MAE and RMSE. The API stores all seven rows atomically and preserves earlier runs.
+
+The API returns `400` for invalid requests, `401` for missing or invalid credentials, `404` for an unknown or inactive product, `422` for insufficient or unsupported demand data, `502` for an invalid service response, and `503` when the forecast service is unavailable. Saved forecasts remain accessible even when the ML service is offline.
+
+See the [forecast service guide](ml-service/README.md#fastapi-forecast-service) for the internal API and local development.
+
 ## Project structure
 
 | Directory | Purpose |
 | --- | --- |
 | [`client/`](client/) | React, TypeScript, and Vite frontend |
 | [`server/`](server/) | Node.js and Express API |
-| [`ml-service/`](ml-service/) | Python demand data preparation and model comparison |
+| [`ml-service/`](ml-service/) | Python demand preparation, model comparison, and FastAPI forecasting service |
 | [`database/`](database/) | PostgreSQL schema and seed data |
 | [`docs/`](docs/) | Project documentation |
 
