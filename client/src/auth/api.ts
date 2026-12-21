@@ -25,6 +25,7 @@ async function authRequest(path: string, options: RequestInit, signal: AbortSign
   const response = await fetch(`/api/auth/${path}`, {
     ...options,
     cache: 'no-store',
+    redirect: 'error',
     signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
   })
 

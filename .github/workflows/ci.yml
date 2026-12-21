@@ -1,0 +1,108 @@
+name: StockWise CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_DB: stockwise_ci
+      POSTGRES_USER: stockwise_ci
+      POSTGRES_HOST_PORT: 25433
+      ADMINER_HOST_PORT: 18081
+      ML_SERVICE_HOST_PORT: 18003
+      ML_SERVICE_URL: http://127.0.0.1:18003
+      STOCKWISE_COMPOSE_SMOKE: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            client/package-lock.json
+            server/package-lock.json
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Install JavaScript dependencies
+        run: |
+          npm --prefix client ci
+          npm --prefix server ci
+
+      - name: Install ML dependencies in an isolated environment
+        run: |
+          python -m venv "$RUNNER_TEMP/stockwise-ml"
+          "$RUNNER_TEMP/stockwise-ml/bin/python" -m pip install -r ml-service/requirements.txt
+          printf 'ML_PYTHON=%s\n' "$RUNNER_TEMP/stockwise-ml/bin/python" >> "$GITHUB_ENV"
+
+      - name: Frontend lint and production build
+        run: |
+          npm --prefix client run lint
+          npm --prefix client run build
+
+      - name: Generate disposable test credentials
+        run: |
+          db_password="$(openssl rand -hex 32)"
+          jwt_secret="$(openssl rand -hex 32)"
+          test_url="postgresql://stockwise_ci:$db_password@127.0.0.1:25433/stockwise_ci"
+          printf '::add-mask::%s\n' "$db_password" "$jwt_secret" "$test_url"
+          {
+            printf 'POSTGRES_PASSWORD=%s\n' "$db_password"
+            printf 'JWT_SECRET=%s\n' "$jwt_secret"
+            printf 'STOCKWISE_TEST_DATABASE_URL=%s\n' "$test_url"
+          } >> "$GITHUB_ENV"
+
+      - name: Start disposable PostgreSQL, Adminer and ML containers
+        run: |
+          docker compose -p stockwise-ci config --quiet
+          docker compose -p stockwise-ci up -d --build --wait --wait-timeout 180
+          docker compose -p stockwise-ci ps
+          curl --fail --silent --show-error --retry 5 --retry-connrefused --max-time 10 --output /dev/null "http://127.0.0.1:${ADMINER_HOST_PORT}/"
+          test "$(docker compose -p stockwise-ci exec -T ml-service id -u)" = "10001"
+
+      - name: Backend integration tests
+        run: npm --prefix server test
+
+      - name: ML tests
+        working-directory: ml-service
+        run: '"$ML_PYTHON" -W error::DeprecationWarning -m unittest discover -s tests -v'
+
+      - name: Compose end-to-end forecast smoke test
+        run: node server/test-support/compose-smoke.js generate
+
+      - name: Verify saved recommendations survive ML container outage
+        run: |
+          docker compose -p stockwise-ci stop ml-service
+          node server/test-support/compose-smoke.js outage
+
+      - name: JavaScript dependency audit
+        run: |
+          npm --prefix server audit
+          npm --prefix client audit
+
+      - name: Audit installed ML dependencies
+        run: |
+          python -m venv "$RUNNER_TEMP/stockwise-audit"
+          "$RUNNER_TEMP/stockwise-audit/bin/python" -m pip install pip-audit
+          ml_packages="$("$ML_PYTHON" -c 'import site; print(site.getsitepackages()[0])')"
+          "$RUNNER_TEMP/stockwise-audit/bin/pip-audit" --path "$ml_packages" --strict --timeout 15
+
+      - name: Remove disposable test containers and database
+        if: always()
+        run: |
+          if [ -n "${POSTGRES_PASSWORD:-}" ]; then
+            docker compose -p stockwise-ci down --volumes --remove-orphans
+          fi
