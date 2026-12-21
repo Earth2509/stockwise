@@ -108,3 +108,50 @@ jobs:
           if [ -n "${POSTGRES_PASSWORD:-}" ]; then
             docker compose -p stockwise-ci down --volumes --remove-orphans
           fi
+
+  verify-demo-dataset:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Generate disposable demo credentials
+        run: |
+          demo_password="$(openssl rand -hex 32)"
+          printf '::add-mask::%s\n' "$demo_password"
+          printf 'DEMO_POSTGRES_PASSWORD=%s\n' "$demo_password" >> "$GITHUB_ENV"
+
+      - name: Initialize and verify the isolated demo dataset
+        run: |
+          docker compose -p stockwise-demo -f docker-compose.demo.yml config --quiet
+          docker compose -p stockwise-demo -f docker-compose.demo.yml up -d --wait --wait-timeout 120
+          docker compose -p stockwise-demo -f docker-compose.demo.yml exec -T demo-postgres \
+            psql -X -v ON_ERROR_STOP=1 -U stockwise_demo -d stockwise_demo < database/demo-verify.sql
+
+      - name: Verify demo seed rejects the wrong database and repeated initialization
+        run: |
+          if wrong_database_output="$(docker compose -p stockwise-demo -f docker-compose.demo.yml exec -T demo-postgres \
+              psql -X -v ON_ERROR_STOP=1 -U stockwise_demo -d postgres < database/demo.sql 2>&1)"; then
+            echo 'Demo seed unexpectedly accepted a different database' >&2
+            exit 1
+          fi
+          printf '%s\n' "$wrong_database_output"
+          grep -F 'Demo seed requires the dedicated stockwise_demo database' <<< "$wrong_database_output"
+          if repeat_output="$(docker compose -p stockwise-demo -f docker-compose.demo.yml exec -T demo-postgres \
+              psql -X -v ON_ERROR_STOP=1 -U stockwise_demo -d stockwise_demo < database/demo.sql 2>&1)"; then
+            echo 'Demo seed unexpectedly accepted an existing dataset' >&2
+            exit 1
+          fi
+          printf '%s\n' "$repeat_output"
+          grep -F 'Demo seed requires an empty schema' <<< "$repeat_output"
+          docker compose -p stockwise-demo -f docker-compose.demo.yml exec -T demo-postgres \
+            psql -X -v ON_ERROR_STOP=1 -U stockwise_demo -d stockwise_demo < database/demo-verify.sql
+
+      - name: Remove disposable demo containers and database
+        if: always()
+        run: |
+          if [ -n "${DEMO_POSTGRES_PASSWORD:-}" ]; then
+            docker compose -p stockwise-demo -f docker-compose.demo.yml down --volumes --remove-orphans
+          fi
