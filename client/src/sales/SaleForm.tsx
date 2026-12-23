@@ -5,25 +5,25 @@ import { ErrorNotice, ListError, ListLoading, fieldClass, labelClass, primaryBut
 import type { Product } from '../catalog/types'
 import { formatQuantity, positiveInteger } from '../inventory/format'
 import type { InventoryItem } from '../inventory/types'
-import { ApiError, useAuthenticatedApi } from '../lib/useAuthenticatedApi'
-import { useApiMutation } from '../lib/useApiMutation'
+import { useAuthenticatedApi } from '../lib/useAuthenticatedApi'
 import { useApiQuery } from '../lib/useApiQuery'
 import { loadAllPages } from '../lib/loadAllPages'
 import { formatCents, formatMoney, toCents } from './money'
-import { clearPendingSale, markPendingSale } from './pendingSale'
+import { createSaleSubmission, maxSaleLines } from './pendingSale'
+import type { SaleSubmission } from './pendingSale'
 import type { Sale, SaleLine } from './types'
-
-const maxLines = 100
+import { useRecordSale } from './useRecordSale'
 
 type DraftLine = { product: Product; quantity: string }
 
-export function SaleForm({ onCancel, onRecorded, onUnconfirmed }: {
+export function SaleForm({ scope, onCancel, onRecorded, onUnconfirmed }: {
+  scope: string
   onCancel: () => void
   onRecorded: (sale: Sale) => void
-  onUnconfirmed: () => void
+  onUnconfirmed: (submission: SaleSubmission) => void
 }) {
   const request = useAuthenticatedApi()
-  const mutation = useApiMutation()
+  const mutation = useRecordSale(scope)
   const [lines, setLines] = useState<DraftLine[]>([])
   const [selected, setSelected] = useState('')
   const [validationError, setValidationError] = useState('')
@@ -40,7 +40,7 @@ export function SaleForm({ onCancel, onRecorded, onUnconfirmed }: {
   const products = new Map(data?.products.map((product) => [product.id, product]))
   const available = data?.products.filter((product) => !lines.some((line) => line.product.id === product.id)) ?? []
   const selectedProduct = available.find((product) => product.id === Number(selected))
-  const canAdd = selectedProduct && (data?.balances.get(selectedProduct.id) ?? 0) > 0 && lines.length < maxLines
+  const canAdd = selectedProduct && (data?.balances.get(selectedProduct.id) ?? 0) > 0 && lines.length < maxSaleLines
 
   function lineError(line: DraftLine) {
     if (!data) return ''
@@ -79,27 +79,13 @@ export function SaleForm({ onCancel, onRecorded, onUnconfirmed }: {
     }
     const items: SaleLine[] = lines.map((line) => ({ productId: line.product.id, quantity: Number(line.quantity) }))
     setValidationError('')
-    void mutation.run(async (signal) => {
-      markPendingSale()
-      try {
-        const { sale } = await request<{ sale: Sale }>('/sales', { method: 'POST', body: { items }, signal })
-        if (!sale || !positiveInteger(String(sale.id)) || !sale.saleNumber || !Array.isArray(sale.items) ||
-          sale.items.length !== items.length || !items.every((item) => sale.items.some((saved) =>
-            saved.productId === item.productId && saved.quantity === item.quantity))) {
-          throw new Error('Unexpected sale response.')
-        }
-        if (!signal.aborted) clearPendingSale()
-        return sale
-      } catch (error: unknown) {
-        if (error instanceof ApiError && [400, 401, 409, 422].includes(error.status)) {
-          clearPendingSale()
-          if (!signal.aborted && (error.status === 409 || error.status === 422)) catalog.reload()
-          throw error
-        }
-        if (!signal.aborted) onUnconfirmed()
-        throw error
-      }
-    }, onRecorded)
+    mutation.record(createSaleSubmission(items), {
+      onRecorded,
+      onUnconfirmed,
+      onRejected: (status) => {
+        if (status === 409 || status === 422) catalog.reload()
+      },
+    })
   }
 
   return (
@@ -170,7 +156,7 @@ export function SaleForm({ onCancel, onRecorded, onUnconfirmed }: {
             <p className="text-2xl font-bold wrap-anywhere text-stockwise-950 tabular-nums">{formatCents(estimatedTotal)}</p>
             <p className="mt-1 text-xs text-slate-600">Final prices and stock are verified by the API.</p>
           </div>
-          <p className="text-sm text-stockwise-950">{lines.length} / {maxLines} products</p>
+          <p className="text-sm text-stockwise-950">{lines.length} / {maxSaleLines} products</p>
         </div>
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" disabled={mutation.busy} onClick={onCancel} className={secondaryButton}>Cancel</button>

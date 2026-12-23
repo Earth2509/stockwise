@@ -40,8 +40,14 @@ CREATE TABLE sales (
     id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     sale_number text NOT NULL UNIQUE CHECK (btrim(sale_number) <> ''),
     sold_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    created_by integer REFERENCES users (id)
+    created_by integer REFERENCES users (id),
+    idempotency_key text CONSTRAINT sales_idempotency_key_valid CHECK (
+        idempotency_key IS NULL OR (created_by IS NOT NULL AND idempotency_key ~ '^[A-Za-z0-9_-]{1,128}$')
+    )
 );
+
+CREATE UNIQUE INDEX sales_admin_idempotency_key_idx ON sales (created_by, idempotency_key)
+    WHERE idempotency_key IS NOT NULL;
 
 CREATE TABLE sale_items (
     sale_id integer NOT NULL REFERENCES sales (id),

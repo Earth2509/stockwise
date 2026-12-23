@@ -1,21 +1,33 @@
 import { Plus, RefreshCw } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router'
+import { useAuth } from '../auth/context'
 import { CatalogHeading, ErrorNotice, ListError, ListLoading, primaryButton, secondaryButton } from '../catalog/CatalogControls'
 import { formatMovementDate, formatQuantity } from '../inventory/format'
 import { InventoryPagination, inventoryPageSize } from '../inventory/InventoryPagination'
 import { useAuthenticatedApi } from '../lib/useAuthenticatedApi'
 import { useApiQuery } from '../lib/useApiQuery'
 import { formatMoney } from '../sales/money'
-import { clearPendingSale, hasPendingSale } from '../sales/pendingSale'
+import { clearLegacyPendingSale, hasLegacyPendingSale, readPendingSale } from '../sales/pendingSale'
+import type { SaleSubmission } from '../sales/pendingSale'
 import { SaleForm } from '../sales/SaleForm'
 import type { Sale, SaleSummary } from '../sales/types'
+import { useRecordSale } from '../sales/useRecordSale'
 
 export function SalesPage() {
+  const { state } = useAuth()
+  if (state.status !== 'authenticated') return null
+  const scope = `${state.user.id}:${state.user.email}`
+  return <SalesWorkspace key={scope} scope={scope} />
+}
+
+function SalesWorkspace({ scope }: { scope: string }) {
   const request = useAuthenticatedApi()
+  const recovery = useRecordSale(scope)
   const [offset, setOffset] = useState(0)
   const [creating, setCreating] = useState(false)
-  const [unconfirmed, setUnconfirmed] = useState(hasPendingSale)
+  const [pending, setPending] = useState(() => readPendingSale(scope))
+  const [legacyPending, setLegacyPending] = useState(hasLegacyPendingSale)
   const [recorded, setRecorded] = useState<Sale | null>(null)
 
   const loadSales = useCallback(async (signal: AbortSignal) => (
@@ -32,20 +44,21 @@ export function SalesPage() {
 
   function saleRecorded(sale: Sale) {
     setCreating(false)
+    setPending(null)
     setRecorded(sale)
     refreshHistory()
   }
 
-  function saleUnconfirmed() {
+  function saleUnconfirmed(submission: SaleSubmission) {
     setCreating(false)
-    setUnconfirmed(true)
+    setPending(submission)
     refreshHistory()
   }
 
   return (
     <>
       <CatalogHeading title="Sales" description="Record sales and review transaction history.">
-        <button type="button" className={primaryButton} disabled={creating || unconfirmed} onClick={() => { setRecorded(null); setCreating(true) }}>
+        <button type="button" className={primaryButton} disabled={creating || pending !== null || legacyPending} onClick={() => { setRecorded(null); recovery.clearError(); setCreating(true) }}>
           <Plus size={18} aria-hidden="true" /> New sale
         </button>
       </CatalogHeading>
@@ -55,15 +68,27 @@ export function SalesPage() {
           <Link to={`/sales/${recorded.id}`} className="font-semibold underline">View recorded sale</Link>
         </div>
       )}
-      {unconfirmed && (
+      {recovery.error && <div className="mb-4"><ErrorNotice message={recovery.error} /></div>}
+      {pending && (
+        <div className="mb-5 space-y-3 rounded-xl border border-amber-200 bg-white p-4">
+          <ErrorNotice message="The previous sale outcome could not be confirmed. Retry to recover the sale using the original items and quantities." />
+          <button type="button" disabled={recovery.busy} className={secondaryButton} onClick={() => recovery.record(pending, {
+            onRecorded: saleRecorded,
+            onRejected: () => { setPending(null); refreshHistory() },
+          })}>
+            {recovery.busy ? 'Retrying…' : 'Retry previous sale'}
+          </button>
+        </div>
+      )}
+      {legacyPending && (
         <div className="mb-5 space-y-3 rounded-xl border border-amber-200 bg-white p-4">
           <ErrorNotice message="The previous sale outcome could not be confirmed. Review the sales history to check whether it was recorded before creating another sale." />
-          <button type="button" disabled={history.result.status !== 'success' || offset !== 0} className={secondaryButton} onClick={() => { clearPendingSale(); setUnconfirmed(false) }}>
+          <button type="button" disabled={history.result.status !== 'success' || offset !== 0} className={secondaryButton} onClick={() => { clearLegacyPendingSale(); setLegacyPending(false) }}>
             I have reviewed the latest sales
           </button>
         </div>
       )}
-      {creating && <SaleForm onCancel={() => setCreating(false)} onRecorded={saleRecorded} onUnconfirmed={saleUnconfirmed} />}
+      {creating && <SaleForm scope={scope} onCancel={() => setCreating(false)} onRecorded={saleRecorded} onUnconfirmed={saleUnconfirmed} />}
 
       <section aria-label="Sales history" className="rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4 sm:p-5">

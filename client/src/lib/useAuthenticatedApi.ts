@@ -21,6 +21,7 @@ type ApiOptions = {
   body?: unknown
   signal: AbortSignal
   timeoutMs?: number
+  idempotencyKey?: string
 }
 
 export function useAuthenticatedApi() {
@@ -34,6 +35,7 @@ export function useAuthenticatedApi() {
       method: options.method ?? 'GET',
       headers: {
         Authorization: `Bearer ${token}`,
+        ...(options.idempotencyKey && { 'Idempotency-Key': options.idempotencyKey }),
         ...(options.body !== undefined && { 'Content-Type': 'application/json' }),
       },
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,

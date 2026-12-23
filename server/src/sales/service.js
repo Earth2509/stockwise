@@ -57,11 +57,39 @@ export async function getSale(db, saleId) {
   return { ...sale, items };
 }
 
-export async function createSale(items, adminId) {
+async function getPreviousSale(client, adminId, idempotencyKey, items) {
+  // Serialize requests for this admin and key before checking committed sales.
+  // A hash collision only makes unrelated keys wait. The lookup uses the full key.
+  await client.query('SELECT pg_advisory_xact_lock($1::integer, hashtext($2))', [adminId, idempotencyKey]);
+  const { rows: [existing] } = await client.query(
+    'SELECT id FROM sales WHERE created_by = $1 AND idempotency_key = $2', [adminId, idempotencyKey],
+  );
+  if (!existing) return null;
+
+  const sale = await getSale(client, existing.id);
+  // The route combines duplicate lines and orders by product ID, like getSale.
+  if (sale.items.length !== items.length || items.some(({ productId, quantity }, index) => (
+    sale.items[index].productId !== productId || sale.items[index].quantity !== quantity
+  ))) {
+    throw new SaleError(409, 'Idempotency-Key already used for a different sale');
+  }
+  return sale;
+}
+
+export async function createSale(items, adminId, idempotencyKey = null) {
   const client = await pool.connect();
   let releaseError;
   try {
-    await client.query('BEGIN');
+    // Read Committed gives the sale lookup a fresh snapshot after waiting for the key.
+    await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+
+    if (idempotencyKey !== null) {
+      const previousSale = await getPreviousSale(client, adminId, idempotencyKey, items);
+      if (previousSale) {
+        await client.query('COMMIT');
+        return previousSale;
+      }
+    }
 
     // Lock all product rows in a consistent order before changing inventory.
     const productIds = items.map(({ productId }) => productId);
@@ -79,8 +107,9 @@ export async function createSale(items, adminId) {
     }
 
     const { rows: [header] } = await client.query(
-      'INSERT INTO sales (sale_number, sold_at, created_by) VALUES ($1, clock_timestamp(), $2) RETURNING id',
-      [`SALE-${randomUUID()}`, adminId],
+      `INSERT INTO sales (sale_number, sold_at, created_by, idempotency_key)
+       VALUES ($1, clock_timestamp(), $2, $3) RETURNING id`,
+      [`SALE-${randomUUID()}`, adminId, idempotencyKey],
     );
     const saleId = header.id;
 
