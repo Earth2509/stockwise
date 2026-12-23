@@ -47,8 +47,9 @@ async function insertHistoricalSale(saleNumber, soldAt, productIds, quantity, un
     [saleNumber, soldAt],
   );
   await pool.query(
-    `INSERT INTO sale_items (sale_id, product_id, quantity, unit_price, unit_cost)
-     SELECT $1, product_id, $3, $4, $5 FROM unnest($2::integer[]) AS ids(product_id)`,
+    `INSERT INTO sale_items (sale_id, product_id, product_name, product_sku, quantity, unit_price, unit_cost)
+     SELECT $1, p.id, p.name, p.sku, $3, $4, $5 FROM products p
+     JOIN unnest($2::integer[]) AS ids(product_id) ON ids.product_id = p.id`,
     [sale.id, productIds, quantity, unitPrice, unitCost],
   );
 }

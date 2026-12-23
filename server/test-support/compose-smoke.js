@@ -43,8 +43,9 @@ async function seedProduct() {
          (((statement_timestamp() AT TIME ZONE 'Asia/Bangkok')::date - day_number)::timestamp AT TIME ZONE 'Asia/Bangkok') + interval '12 hours'
        FROM generate_series(1, 7) AS day_number RETURNING id
      )
-     INSERT INTO sale_items(sale_id, product_id, quantity, unit_price, unit_cost)
-     SELECT id, $1, 4, 10, 7 FROM recorded`,
+     INSERT INTO sale_items (sale_id, product_id, product_name, product_sku, quantity, unit_price, unit_cost)
+     SELECT recorded.id, p.id, p.name, p.sku, 4, 10, 7
+     FROM recorded CROSS JOIN products p WHERE p.id = $1`,
     [product.id],
   );
   return product.id;

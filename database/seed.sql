@@ -48,8 +48,8 @@ WITH demo_sales AS (
         ('DEMO-004', TIMESTAMPTZ '2026-11-04 16:00:00+07')
     RETURNING id, sale_number, sold_at
 ), demo_items AS (
-    INSERT INTO sale_items (sale_id, product_id, quantity, unit_price, unit_cost)
-    SELECT demo_sales.id, products.id, line.quantity, line.unit_price, line.unit_cost
+    INSERT INTO sale_items (sale_id, product_id, product_name, product_sku, quantity, unit_price, unit_cost)
+    SELECT demo_sales.id, products.id, products.name, products.sku, line.quantity, line.unit_price, line.unit_cost
     FROM (VALUES
         ('DEMO-001', 'KB-MECH-01', 1, 1390.00, 1020.00),
         ('DEMO-001', 'MS-WLS-01', 2, 650.00, 390.00),

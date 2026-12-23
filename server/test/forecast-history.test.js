@@ -43,7 +43,8 @@ async function sale(productId, number, daysAgo, time, quantity) {
     [number, dateBefore(daysAgo), time],
   );
   await fixture.pool.query(
-    'INSERT INTO sale_items (sale_id, product_id, quantity, unit_price, unit_cost) VALUES ($1, $2, $3, 10, 7)',
+    `INSERT INTO sale_items (sale_id, product_id, product_name, product_sku, quantity, unit_price, unit_cost)
+     SELECT $1, id, name, sku, $3, 10, 7 FROM products WHERE id = $2`,
     [record.id, productId, quantity],
   );
 }

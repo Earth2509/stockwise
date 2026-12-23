@@ -124,8 +124,8 @@ SELECT DISTINCT sale_number, (business_date + MAKE_INTERVAL(hours => 10 + sale_s
 FROM demo_sale_lines
 ORDER BY sold_at, sale_number;
 
-INSERT INTO sale_items (sale_id, product_id, quantity, unit_price, unit_cost)
-SELECT s.id, l.product_id, l.quantity,
+INSERT INTO sale_items (sale_id, product_id, product_name, product_sku, quantity, unit_price, unit_cost)
+SELECT s.id, l.product_id, p.name, p.sku, l.quantity,
        CASE WHEN l.ordinal % 5 = 1 AND EXTRACT(ISODOW FROM l.business_date) IN (6, 7)
             THEN ROUND(p.unit_price * 0.95, 2) ELSE p.unit_price END,
        p.unit_cost

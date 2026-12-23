@@ -47,6 +47,13 @@ BEGIN
     END IF;
 
     IF EXISTS (
+        SELECT 1 FROM sale_items i JOIN products p ON p.id = i.product_id
+        WHERE i.product_name IS DISTINCT FROM p.name OR i.product_sku IS DISTINCT FROM p.sku
+    ) THEN
+        RAISE EXCEPTION 'Expected sale item snapshots to match the seeded catalog';
+    END IF;
+
+    IF EXISTS (
         SELECT 1 FROM sale_items i
         JOIN sales s ON s.id = i.sale_id
         LEFT JOIN stock_movements m
