@@ -3,6 +3,8 @@ import { useCallback, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { CatalogHeading, ErrorNotice, ListError, ListLoading, fieldClass, labelClass, secondaryButton } from '../catalog/CatalogControls'
+import { ListSearch, ListSortSelect } from '../catalog/ListFilters'
+import type { ListSort, ListSortOption } from '../catalog/ListFilters'
 import { formatMovementDate, formatQuantity, positiveInteger } from '../inventory/format'
 import { InventoryPagination, inventoryPageSize } from '../inventory/InventoryPagination'
 import { StockBadge } from '../inventory/StockBadge'
@@ -10,6 +12,16 @@ import { StockMovementPanel } from '../inventory/StockMovementPanel'
 import type { InventoryItem, MovementDirection, StockMovement } from '../inventory/types'
 import { useAuthenticatedApi } from '../lib/useAuthenticatedApi'
 import { useApiQuery } from '../lib/useApiQuery'
+
+const inventorySortOptions: ListSortOption[] = [
+  { field: 'id', direction: 'asc', label: 'Product ID' },
+  { field: 'quantityOnHand', direction: 'asc', label: 'Stock: low to high' },
+  { field: 'quantityOnHand', direction: 'desc', label: 'Stock: high to low' },
+  { field: 'name', direction: 'asc', label: 'Name A–Z' },
+  { field: 'name', direction: 'desc', label: 'Name Z–A' },
+  { field: 'sku', direction: 'asc', label: 'SKU A–Z' },
+  { field: 'sku', direction: 'desc', label: 'SKU Z–A' },
+]
 
 type StockFilter = 'all' | 'low' | 'available'
 type SelectedMovement = { item: InventoryItem; direction: MovementDirection }
@@ -19,16 +31,21 @@ export function InventoryPage() {
   const navigate = useNavigate()
   const [filter, setFilter] = useState<StockFilter>('all')
   const [offset, setOffset] = useState(0)
+  const [search, setSearch] = useState('')
+  const [sort, setSort] = useState<ListSort>({ field: 'id', direction: 'asc' })
   const [selected, setSelected] = useState<SelectedMovement | null>(null)
   const [notice, setNotice] = useState('')
   const [historyId, setHistoryId] = useState('')
   const [historyError, setHistoryError] = useState('')
 
   const loadInventory = useCallback(async (signal: AbortSignal) => {
-    const params = new URLSearchParams({ limit: String(inventoryPageSize + 1), offset: String(offset) })
+    const params = new URLSearchParams({
+      limit: String(inventoryPageSize + 1), offset: String(offset), sortBy: sort.field, sortDir: sort.direction,
+    })
     if (filter !== 'all') params.set('lowStock', String(filter === 'low'))
+    if (search) params.set('search', search)
     return (await request<{ inventory: InventoryItem[] }>(`/inventory?${params}`, { signal })).inventory
-  }, [request, filter, offset])
+  }, [request, filter, offset, search, sort])
   const query = useApiQuery(loadInventory)
   const inventory = query.result.status === 'success' ? query.result.data : []
   const visibleInventory = inventory.slice(0, inventoryPageSize)
@@ -81,6 +98,11 @@ export function InventoryPage() {
 
       <section aria-label="Inventory list" className="rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 p-4 sm:p-5">
+          <ListSearch search={search} disabled={selected !== null} onSearch={(text) => {
+            setSearch(text)
+            setOffset(0)
+            setNotice('')
+          }} />
           <label className={`min-w-44 ${labelClass}`}>
             Stock status
             <select disabled={selected !== null} value={filter} className={fieldClass} onChange={(event) => {
@@ -93,6 +115,11 @@ export function InventoryPage() {
               <option value="available">Above threshold</option>
             </select>
           </label>
+          <ListSortSelect options={inventorySortOptions} sort={sort} disabled={selected !== null} onSort={(next) => {
+            setSort(next)
+            setOffset(0)
+            setNotice('')
+          }} />
           <button type="button" disabled={selected !== null} onClick={query.reload} className={secondaryButton}>
             <RefreshCw size={16} aria-hidden="true" /> Refresh
           </button>

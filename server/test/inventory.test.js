@@ -174,3 +174,35 @@ test('archived products retain movement history, including seeded sales', async 
   await admin('post', `${path}/stock-out`).send({ quantity: 1 }).expect(404);
   await admin('get', `${path}/movements`).expect(200, beforeArchive.body);
 });
+
+test('inventory search and quantity sort work with stock status and stable pagination', async () => {
+  const first = await addProduct('QTY-FIND-A');
+  const second = await addProduct('QTY-FIND-B');
+  const third = await addProduct('QTY-FIND-C');
+  const archived = await addProduct('QTY-FIND-D');
+  await admin('post', `${third}/stock-in`).send({ quantity: 4 }).expect(201);
+  await admin('delete', archived.replace(inventory, '/api/products')).expect(204);
+  const ids = [first, second, third].map((path) => Number(path.split('/').at(-1)));
+
+  async function productIds(query) {
+    const { body } = await admin('get', inventory).query(query).expect(200);
+    return body.inventory.map(({ productId }) => productId);
+  }
+  const filter = { search: '  qty-find  ', sortBy: 'quantityOnHand', sortDir: 'desc' };
+  assert.deepEqual(await productIds(filter), [ids[2], ids[0], ids[1]]);
+  assert.deepEqual(await productIds({ ...filter, lowStock: true, limit: 1 }), [ids[0]]);
+  assert.deepEqual(await productIds({ ...filter, lowStock: true, limit: 1, offset: 1 }), [ids[1]]);
+  assert.deepEqual(await productIds({ ...filter, lowStock: false }), [ids[2]]);
+  assert.deepEqual(await productIds({ ...filter, sortDir: 'asc' }), ids);
+  assert.deepEqual(await productIds({ search: 'qty-find-a', sortBy: 'sku' }), [ids[0]]);
+  assert.deepEqual(await productIds({ search: '%' }), []);
+});
+
+test('inventory listing rejects invalid search and sort values', async () => {
+  for (const query of [
+    'search=one&search=two', 'search=%00', `search=${'x'.repeat(161)}`,
+    'sortBy=unitPrice', 'sortBy=constructor', 'sortDir=up',
+  ]) {
+    await admin('get', `${inventory}?${query}`).expect(400);
+  }
+});

@@ -16,6 +16,25 @@ export function isText(value, maxLength, minLength = 1) {
   return length >= minLength && length <= maxLength;
 }
 
+export function parseListQuery(query, sortColumns) {
+  const page = parsePagination(query);
+  const search = query.search ?? '';
+  const sortBy = query.sortBy ?? 'id';
+  const sortDir = query.sortDir ?? 'asc';
+  if (!page || !isText(search, 160, 0)
+    || typeof sortBy !== 'string' || !Object.hasOwn(sortColumns, sortBy)
+    || (sortDir !== 'asc' && sortDir !== 'desc')) {
+    return null;
+  }
+
+  return {
+    ...page,
+    search: search.trim() || null,
+    sortColumn: sortColumns[sortBy],
+    sortDirection: sortDir === 'asc' ? 'ASC' : 'DESC',
+  };
+}
+
 export function parsePagination(query) {
   const limit = query.limit === undefined ? 50 : parseId(query.limit);
   const offset = query.offset === undefined || query.offset === '0' ? 0 : parseId(query.offset);

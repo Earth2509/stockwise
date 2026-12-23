@@ -185,3 +185,45 @@ test('product deletion preserves stock and sales history and keeps SKUs reserved
   await admin('delete', `${categories}/${category.id}`).expect(409);
   assert.deepEqual(await readHistory(), history);
 });
+
+test('product search combines literal name and SKU matching with category, sort and pagination', async () => {
+  const group = await createCategory('Search Fixtures');
+  const other = await createCategory('Other Search Fixtures');
+  const matchingName = 'Adapter_Pro 100%';
+  async function add(categoryId, sku, name, unitPrice) {
+    const { body } = await admin('post', products)
+      .send({ ...productFields(categoryId, sku), name, unitPrice }).expect(201);
+    return body.product.id;
+  }
+  const first = await add(group.id, 'FIND-C', matchingName, '100.00');
+  const second = await add(group.id, 'FIND-B', matchingName.toLowerCase(), '9.90');
+  await add(group.id, 'FIND-D', 'AdapterXPro 100X', '1.00');
+  await add(other.id, 'FIND-E', matchingName, '2.00');
+  const archived = await add(group.id, 'FIND-F', matchingName, '3.00');
+  await admin('delete', `${products}/${archived}`).expect(204);
+
+  async function ids(query) {
+    const { body } = await admin('get', products).query(query).expect(200);
+    return body.products.map(({ id }) => id);
+  }
+  const filter = { search: '  adapter_pro 100%  ', categoryId: group.id };
+  assert.deepEqual(await ids(filter), [first, second]);
+  assert.deepEqual(await ids({ ...filter, sortBy: 'name', sortDir: 'desc', limit: 1 }), [first]);
+  assert.deepEqual(await ids({ ...filter, sortBy: 'name', sortDir: 'desc', limit: 1, offset: 1 }), [second]);
+  assert.deepEqual(await ids({ ...filter, sortBy: 'unitPrice' }), [second, first]);
+  assert.deepEqual(await ids({ ...filter, sortBy: 'sku', sortDir: 'desc' }), [first, second]);
+  await pool.query('UPDATE products SET created_at = CURRENT_TIMESTAMP - interval \'1 day\' WHERE id = $1', [second]);
+  assert.deepEqual(await ids({ ...filter, sortBy: 'createdAt', sortDir: 'desc' }), [first, second]);
+  assert.deepEqual(await ids({ search: 'find-b' }), [second]);
+  assert.deepEqual(await ids({ search: 'No matching product' }), []);
+});
+
+test('product listing rejects invalid search and sort values', async () => {
+  for (const query of [
+    'search=one&search=two', 'search=%00', `search=${'x'.repeat(161)}`,
+    'sortBy=quantityOnHand', 'sortBy=constructor', 'sortBy=name&sortBy=sku',
+    'sortDir=up', 'sortDir=asc&sortDir=desc',
+  ]) {
+    await admin('get', `${products}?${query}`).expect(400);
+  }
+});

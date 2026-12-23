@@ -1,13 +1,21 @@
 import { Router } from 'express';
 import { requireAdmin } from '../auth/router.js';
 import { pool } from '../db/pool.js';
-import { isNonnegativeInteger, isText, parseId, parsePagination } from '../validation.js';
+import { isNonnegativeInteger, isText, parseId, parseListQuery } from '../validation.js';
 
 const productColumns = `
   id, category_id AS "categoryId", sku, name, description,
   unit_price AS "unitPrice", unit_cost AS "unitCost",
   low_stock_threshold AS "lowStockThreshold", lead_time_days AS "leadTimeDays",
   created_at AS "createdAt", updated_at AS "updatedAt"`;
+
+const productSortColumns = {
+  id: 'id',
+  name: 'lower(name)',
+  sku: 'lower(sku)',
+  unitPrice: 'unit_price',
+  createdAt: 'created_at',
+};
 
 function isMoney(value) {
   return (typeof value === 'number' || typeof value === 'string')
@@ -70,18 +78,20 @@ productsRouter.param('id', (request, response, next, value) => {
 productsRouter.get('/', async (request, response) => {
   const query = request.query;
   const categoryId = query.categoryId === undefined ? null : parseId(query.categoryId);
-  const page = parsePagination(query);
-  if ((query.categoryId !== undefined && categoryId === null) || !page) {
-    return response.status(400).json({ error: 'Invalid categoryId, limit, or offset' });
+  const listing = parseListQuery(query, productSortColumns);
+  if ((query.categoryId !== undefined && categoryId === null) || !listing) {
+    return response.status(400).json({ error: 'Invalid categoryId, search, sortBy, sortDir, limit, or offset' });
   }
 
+  // Sort columns come from the allowlist, and the search term stays a parameter.
   const { rows: products } = await pool.query(
     `SELECT ${productColumns}
      FROM products
      WHERE deleted_at IS NULL AND ($1::integer IS NULL OR category_id = $1)
-     ORDER BY id
+       AND ($4::text IS NULL OR strpos(lower(name), lower($4)) > 0 OR strpos(lower(sku), lower($4)) > 0)
+     ORDER BY ${listing.sortColumn} ${listing.sortDirection}, id ASC
      LIMIT $2 OFFSET $3`,
-    [categoryId, page.limit, page.offset],
+    [categoryId, listing.limit, listing.offset, listing.search],
   );
   return response.json({ products });
 });

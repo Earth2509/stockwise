@@ -5,6 +5,8 @@ import {
   CatalogHeading, ConfirmAction, ListError, ListLoading,
   fieldClass, primaryButton, secondaryButton,
 } from '../catalog/CatalogControls'
+import { ListSearch, ListSortSelect } from '../catalog/ListFilters'
+import type { ListSort, ListSortOption } from '../catalog/ListFilters'
 import { ProductForm } from '../catalog/ProductForm'
 import type { Category, Product, ProductFields } from '../catalog/types'
 import { useAuthenticatedApi } from '../lib/useAuthenticatedApi'
@@ -14,12 +16,25 @@ import { useApiQuery } from '../lib/useApiQuery'
 const pageSize = 20
 const money = new Intl.NumberFormat('en-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
+const productSortOptions: ListSortOption[] = [
+  { field: 'id', direction: 'asc', label: 'Product ID' },
+  { field: 'name', direction: 'asc', label: 'Name A–Z' },
+  { field: 'name', direction: 'desc', label: 'Name Z–A' },
+  { field: 'sku', direction: 'asc', label: 'SKU A–Z' },
+  { field: 'sku', direction: 'desc', label: 'SKU Z–A' },
+  { field: 'unitPrice', direction: 'asc', label: 'Price: low to high' },
+  { field: 'unitPrice', direction: 'desc', label: 'Price: high to low' },
+  { field: 'createdAt', direction: 'desc', label: 'Newest first' },
+  { field: 'createdAt', direction: 'asc', label: 'Oldest first' },
+]
+
 type ProductAction = { type: 'create' } | { type: 'edit' | 'archive'; product: Product }
 
 export function ProductsPage() {
   const request = useAuthenticatedApi()
-  const [filter, setFilter] = useState({ categoryId: '', offset: 0 })
-  const { categoryId, offset } = filter
+  const [filter, setFilter] = useState({ categoryId: '', search: '', offset: 0 })
+  const { categoryId, search, offset } = filter
+  const [sort, setSort] = useState<ListSort>({ field: 'id', direction: 'asc' })
   const [action, setAction] = useState<ProductAction | null>(null)
   const [notice, setNotice] = useState('')
   const mutation = useApiMutation()
@@ -28,16 +43,19 @@ export function ProductsPage() {
     const { categories } = await request<{ categories: Category[] }>('/categories', { signal })
     if (!signal.aborted) {
       setFilter((current) => current.categoryId && !categories.some((category) => String(category.id) === current.categoryId)
-        ? { categoryId: '', offset: 0 }
+        ? { ...current, categoryId: '', offset: 0 }
         : current)
     }
     return categories
   }, [request])
   const loadProducts = useCallback(async (signal: AbortSignal) => {
-    const params = new URLSearchParams({ limit: String(pageSize + 1), offset: String(offset) })
+    const params = new URLSearchParams({
+      limit: String(pageSize + 1), offset: String(offset), sortBy: sort.field, sortDir: sort.direction,
+    })
     if (categoryId) params.set('categoryId', categoryId)
+    if (search) params.set('search', search)
     return (await request<{ products: Product[] }>(`/products?${params}`, { signal })).products
-  }, [request, offset, categoryId])
+  }, [request, offset, categoryId, search, sort])
 
   const categoriesQuery = useApiQuery(loadCategories)
   const productsQuery = useApiQuery(loadProducts)
@@ -89,7 +107,9 @@ export function ProductsPage() {
       () => {
         setNotice(editing ? 'Product updated.' : 'Product created.')
         setAction(null)
-        if (editing && categoryId && fields.categoryId !== Number(categoryId)) {
+        if (editing && search && (Object.hasOwn(body, 'name') || Object.hasOwn(body, 'sku'))) {
+          setFilter((current) => ({ ...current, offset: 0 }))
+        } else if (editing && categoryId && fields.categoryId !== Number(categoryId)) {
           returnToPreviousPageIfEmpty()
         }
         productsQuery.reload()
@@ -153,13 +173,22 @@ export function ProductsPage() {
 
       <section aria-label="Product catalog" className="rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 p-4 sm:p-5">
+          <ListSearch search={search} disabled={locked} onSearch={(text) => {
+            setFilter((current) => ({ ...current, search: text, offset: 0 }))
+            setNotice('')
+          }} />
           <label className="min-w-44 text-sm font-semibold text-slate-700">
             Filter by category
-            <select value={categoryId} disabled={locked || categoriesQuery.result.status !== 'success'} className={fieldClass} onChange={(event) => { setFilter({ categoryId: event.target.value, offset: 0 }); setNotice('') }}>
+            <select value={categoryId} disabled={locked || categoriesQuery.result.status !== 'success'} className={fieldClass} onChange={(event) => { setFilter((current) => ({ ...current, categoryId: event.target.value, offset: 0 })); setNotice('') }}>
               <option value="">All categories</option>
               {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
             </select>
           </label>
+          <ListSortSelect options={productSortOptions} sort={sort} disabled={locked} onSort={(next) => {
+            setSort(next)
+            setFilter((current) => ({ ...current, offset: 0 }))
+            setNotice('')
+          }} />
           <button type="button" disabled={locked} onClick={() => { categoriesQuery.reload(); productsQuery.reload() }} className={secondaryButton}>
             <RefreshCw size={16} aria-hidden="true" /> Refresh
           </button>
