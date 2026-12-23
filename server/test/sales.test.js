@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import bcrypt from 'bcrypt';
 import { createTestApi } from '../test-support/database.js';
 
 const sales = '/api/sales';
@@ -205,7 +206,7 @@ test('insufficient stock on a later line rolls back the complete sale', async ()
   assert.equal((await readInventory(second)).quantityOnHand, 0);
 });
 
-test('a database failure inserting a later stock movement rolls back every sale write', async () => {
+test('a later stock movement failure rolls back the sale, stock and idempotency key', async () => {
   const first = await createProduct('TEST-SALE-FAIL-FIRST', 5);
   const second = await createProduct('TEST-SALE-FAIL-SECOND', 5);
   assert.ok(first < second);
@@ -215,13 +216,16 @@ test('a database failure inserting a later stock movement rolls back every sale 
     `ALTER TABLE stock_movements ADD CONSTRAINT test_reject_sale_movement
      CHECK (movement_type <> 'SALE' OR product_id <> ${second}) NOT VALID`,
   );
+  const record = () => admin('post', sales).set('Idempotency-Key', 'rollback-sale')
+    .send({ items: [line(first, 3), line(second, 2)] });
   try {
-    await admin('post', sales).send({ items: [line(first, 3), line(second, 2)] }).expect(500);
+    await record().expect(500);
     assert.deepEqual(await databaseState([first, second]), before);
   } finally {
     await fixture.pool.query('ALTER TABLE stock_movements DROP CONSTRAINT test_reject_sale_movement');
   }
-  const retry = await admin('post', sales).send({ items: [line(first, 3), line(second, 2)] }).expect(201);
+  const retry = await record().expect(201);
+  assert.deepEqual((await record().expect(201)).body, retry.body);
   assert.equal(retry.body.sale.itemCount, 2);
   assert.equal((await readInventory(first)).quantityOnHand, 2);
   assert.equal((await readInventory(second)).quantityOnHand, 3);
@@ -271,4 +275,81 @@ test('a sale and a manual withdrawal compete for the same stock', async () => {
   assert.equal(history.body.movements.length, 2);
   assert.equal(history.body.movements[0].balanceAfter, 1);
   assert.equal(history.body.movements[0].movementType, results[0].status === 201 ? 'SALE' : 'OUT');
+});
+
+test('matching keyed retries return the stored sale even after catalog changes', async () => {
+  const first = await createProduct('TEST-SALE-REPLAY-FIRST', 12);
+  const second = await createProduct('TEST-SALE-REPLAY-SECOND', 12);
+  const record = (items) => admin('post', sales).set('Idempotency-Key', 'sequential-sale').send({ items });
+  const sale = await record([line(second, 2), line(first, 1), line(first, 2)]).expect(201);
+  await admin('patch', `/api/products/${first}`).send({ name: 'Updated name', sku: 'UPDATED-REPLAY-SKU' }).expect(200);
+  await admin('delete', `/api/products/${second}`).expect(204);
+  const beforeReplay = await databaseState([first, second]);
+
+  const replay = await record([line(first, 3), line(second, 2)]).expect(201);
+  assert.equal(replay.headers.location, sale.headers.location);
+  assert.deepEqual(replay.body, sale.body);
+  const conflict = await record([line(first, 4), line(second, 2)]).expect(409);
+  assert.equal(conflict.body.error, 'Idempotency-Key already used for a different sale');
+  assert.deepEqual(await databaseState([first, second]), beforeReplay);
+});
+
+test('simultaneous matching requests record one sale, one line and one stock deduction', async () => {
+  const productId = await createProduct('TEST-SALE-SIMULTANEOUS-REPLAY', 30);
+  const before = await databaseState([productId]);
+  const results = await Promise.all(Array.from({ length: 6 }, () =>
+    admin('post', sales).set('Idempotency-Key', 'concurrent-sale').send({ items: [line(productId, 3)] }).expect(201)));
+  for (const result of results) {
+    assert.deepEqual(result.body, results[0].body);
+    assert.equal(result.headers.location, results[0].headers.location);
+  }
+
+  const after = await databaseState([productId]);
+  assert.equal(after.sales, before.sales + 1);
+  assert.equal(after.items, before.items + 1);
+  assert.equal(after.movements, before.movements + 1);
+  assert.equal(after.balances[0].quantity_on_hand, 27);
+});
+
+test('simultaneous different requests using one key accept exactly one payload', async () => {
+  const first = await createProduct('TEST-SALE-KEY-CONFLICT-FIRST', 10);
+  const second = await createProduct('TEST-SALE-KEY-CONFLICT-SECOND', 10);
+  const before = await databaseState([first, second]);
+  const results = await Promise.all([first, second].map((productId) =>
+    admin('post', sales).set('Idempotency-Key', 'concurrent-conflict').send({ items: [line(productId, 2)] })));
+  assert.deepEqual(results.map(({ status }) => status).sort(), [201, 409]);
+  const winner = results.find(({ status }) => status === 201).body.sale.items[0].productId;
+  const loser = results.find(({ status }) => status === 409);
+  assert.equal(loser.body.error, 'Idempotency-Key already used for a different sale');
+
+  const after = await databaseState([first, second]);
+  assert.equal(after.sales, before.sales + 1);
+  assert.equal(after.items, before.items + 1);
+  assert.equal(after.movements, before.movements + 1);
+  for (const balance of after.balances) {
+    assert.equal(balance.quantity_on_hand, balance.product_id === winner ? 8 : 10);
+  }
+});
+
+test('invalid keys leave sales untouched and valid keys are scoped to an admin', async () => {
+  const productId = await createProduct('TEST-SALE-KEY-VALIDATION', 10);
+  const payload = { items: [line(productId, 2)] };
+  const before = await databaseState([productId]);
+  for (const key of ['', 'invalid key', 'invalid/key', 'x'.repeat(129), ['one', 'two']]) {
+    await admin('post', sales).set('Idempotency-Key', key).send(payload).expect(400);
+  }
+  assert.deepEqual(await databaseState([productId]), before);
+
+  const email = 'second-sales-admin@example.test';
+  await fixture.pool.query('INSERT INTO users (email, password_hash) VALUES ($1, $2)', [
+    email, await bcrypt.hash(fixture.password, 4),
+  ]);
+  const login = await fixture.api.post('/api/auth/login').send({ email, password: fixture.password }).expect(200);
+  const key = 'shared-between-admins';
+  const first = await admin('post', sales).set('Idempotency-Key', key).send(payload).expect(201);
+  const second = await fixture.api.post(sales).set('Authorization', `Bearer ${login.body.token}`)
+    .set('Idempotency-Key', key).send(payload).expect(201);
+  assert.notEqual(first.body.sale.id, second.body.sale.id);
+  assert.notEqual(first.body.sale.createdBy, second.body.sale.createdBy);
+  assert.equal((await readInventory(productId)).quantityOnHand, 6);
 });

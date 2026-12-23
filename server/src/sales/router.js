@@ -54,6 +54,11 @@ salesRouter.get('/:id', async (request, response) => {
 });
 
 salesRouter.post('/', async (request, response) => {
+  const idempotencyKey = request.get('Idempotency-Key');
+  if (idempotencyKey !== undefined && !/^[A-Za-z0-9_-]{1,128}$/.test(idempotencyKey)) {
+    return response.status(400).json({ error: 'Invalid Idempotency-Key' });
+  }
+
   const items = normalizeItems(request.body);
   if (!items) {
     return response.status(400).json({
@@ -62,7 +67,7 @@ salesRouter.post('/', async (request, response) => {
   }
 
   try {
-    const sale = await createSale(items, request.admin.id);
+    const sale = await createSale(items, request.admin.id, idempotencyKey);
     return response.location(`/api/sales/${sale.id}`).status(201).json({ sale });
   } catch (error) {
     if (error instanceof SaleError) {

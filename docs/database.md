@@ -51,6 +51,7 @@ erDiagram
         text sale_number UK
         integer created_by FK
         timestamptz sold_at
+        text idempotency_key
     }
     sale_items {
         integer sale_id PK,FK
@@ -92,7 +93,7 @@ erDiagram
 | `categories` | Unique category name and creation time. Each product references one category. |
 | `products` | Unique normalized SKU, name, description, current unit price and cost, low-stock threshold, lead time in days, and timestamps for creation, updates, and soft deletion. |
 | `inventory` | The product ID is both the primary key and a product reference, which limits the table to one balance per product. A check enforces a nonnegative balance. The product creation workflow inserts its inventory row in the same transaction. |
-| `sales` | Unique sale number, sale time, and actor. The sales workflow commits a header with at least one item. |
+| `sales` | Unique sale number, sale time, and actor. An optional idempotency key is unique per Admin. The sales workflow commits a header with at least one item. |
 | `sale_items` | A composite key of sale ID and product ID gives each product one line per sale. Each line stores the product name, SKU, price, and cost captured at sale time alongside the positive quantity. |
 | `stock_movements` | Records the actor, event time, and optional note with each balance change. A movement linked to a sale must match an existing item for the same product. A unique key permits at most one movement per sale item. Row constraints check the movement type, direction, and quantity. |
 | `forecasts` | Stores a model, predicted quantity, and optional MAE and RMSE for each product, run timestamp, and target date. Each run has at most one row per target date, and the dates fall within days 1–7 in the business time zone. Publish all seven target dates with the same run timestamp in one transaction. |
@@ -125,6 +126,8 @@ RETURNING quantity_on_hand + $2 AS balance_before,
 
 `$1` is the product ID and `$2` is the quantity to deduct. In PostgreSQL's Read Committed isolation level, a concurrent updater waits on the same row and rechecks the quantity predicate after the first transaction commits. When five units are available and two sales each request four, one update succeeds and the other returns zero rows. [PostgreSQL transaction isolation](https://www.postgresql.org/docs/18/transaction-iso.html#XACT-READ-COMMITTED)
 
+For a keyed sale, the API takes a PostgreSQL transaction-level advisory lock scoped to the Admin and key before reading sales or locking inventory. The sale header stores the full key, and the saved product IDs and quantities identify the original request. A matching retry returns the original details. The unique index on the full key and Admin also enforces the invariant at the database level. Rollback releases the lock and discards the header, leaving the key available for another attempt.
+
 ## Dashboard aggregation
 
 The Dashboard API computes period revenue, cost, gross profit, and units sold from the historical `sale_items` snapshots. The date filter uses a half-open interval from the first Bangkok midnight through the midnight after the end date, preserving the index on `sales.sold_at`. Daily aggregates fill missing dates with zeroes. Current active inventory and historical sales metrics are read in one SQL statement so each dashboard response uses a consistent PostgreSQL snapshot.
@@ -155,21 +158,27 @@ Open Adminer at the configured host port and use the settings below. Its server 
 
 ## Upgrade existing databases
 
-Databases initialized before product snapshots were added need [migration 001](../database/migrations/001-sale-item-product-snapshots.sql). Fresh databases get the columns from `schema.sql`. Back up the target database and stop the application services that use it before migrating. The migration acquires an exclusive lock on `sale_items` and rolls back if it cannot get a required lock within five seconds.
+Apply [migration 001](../database/migrations/001-sale-item-product-snapshots.sql) for product snapshots and [migration 002](../database/migrations/002-sale-idempotency-key.sql) for sales idempotency. Fresh databases get both changes from `schema.sql`. Back up the target database and stop the application services that use it before migrating. Each migration rolls back if it cannot acquire a required lock within five seconds.
 
 From the repository root in PowerShell, with the regular `postgres` service running, use the configured database and user from `.env`.
 
 ```powershell
 docker compose stop frontend backend ml-service
 if ($LASTEXITCODE -ne 0) { throw 'Could not stop application services.' }
-Get-Content -LiteralPath 'database/migrations/001-sale-item-product-snapshots.sql' -Raw | docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U stockwise -d stockwise
-if ($LASTEXITCODE -ne 0) { throw 'Migration failed.' }
+$migrations = @(
+    'database/migrations/001-sale-item-product-snapshots.sql',
+    'database/migrations/002-sale-idempotency-key.sql'
+)
+foreach ($migration in $migrations) {
+    Get-Content -LiteralPath $migration -Raw | docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U stockwise -d stockwise
+    if ($LASTEXITCODE -ne 0) { throw "Migration failed. Check $migration." }
+}
 docker compose up -d --build --wait
 ```
 
-For the isolated demo stack, pipe the same file to `docker compose -p stockwise-demo --env-file .env.demo -f docker-compose.demo.yml exec -T demo-postgres psql -X -v ON_ERROR_STOP=1 -U stockwise_demo -d stockwise_demo` before rebuilding and starting that stack. For native PostgreSQL, run `psql -X -v ON_ERROR_STOP=1 -d stockwise_dev -f database/migrations/001-sale-item-product-snapshots.sql` with the connection settings for your target.
+For the isolated demo stack, pipe the same files in order to `docker compose -p stockwise-demo --env-file .env.demo -f docker-compose.demo.yml exec -T demo-postgres psql -X -v ON_ERROR_STOP=1 -U stockwise_demo -d stockwise_demo` before rebuilding and starting that stack. For native PostgreSQL, apply each file with `psql -X -v ON_ERROR_STOP=1 -d stockwise_dev -f <migration>` and the connection settings for your target.
 
-The migration fills the new columns using each linked product's values at migration time, including archived products. Earlier names or SKUs that were changed before the migration cannot be recovered from the previous schema. Reapplying the migration preserves snapshots already stored. Future sales capture their labels when the sale is recorded.
+Migration 002 leaves existing sales unkeyed and can be reapplied. Migration 001 fills the snapshot columns using each linked product's values at migration time, including archived products. Earlier names or SKUs that were changed before the migration cannot be recovered from the previous schema. Reapplying the migration preserves snapshots already stored. Future sales capture their labels when the sale is recorded.
 
 ## Demo data
 
