@@ -31,7 +31,9 @@ services:
       start_period: 30s
 
   adminer:
-    image: adminer:6
+    extends:
+      file: docker-compose.services.yml
+      service: adminer
     environment:
       ADMINER_DEFAULT_SERVER: postgres
     ports:
@@ -41,9 +43,9 @@ services:
         condition: service_healthy
 
   ml-service:
-    build: ./ml-service
-    security_opt:
-      - no-new-privileges:true
+    extends:
+      file: docker-compose.services.yml
+      service: ml-service
     environment:
       POSTGRES_HOST: postgres
       POSTGRES_HOST_PORT: 5432
@@ -55,12 +57,32 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3)"]
-      interval: 10s
-      timeout: 5s
-      retries: 6
-      start_period: 30s
+
+  backend:
+    extends:
+      file: docker-compose.services.yml
+      service: backend
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-stockwise}
+      POSTGRES_USER: ${POSTGRES_USER:-stockwise}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://127.0.0.1:5173,http://localhost:5173}
+    ports:
+      - "127.0.0.1:${API_PORT:-4000}:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    extends:
+      file: docker-compose.services.yml
+      service: frontend
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
 
 volumes:
   postgres_data:
