@@ -153,9 +153,9 @@ To record a sale, send one to 100 items containing a positive integer `productId
 }
 ```
 
-The server generates the sale number, uses the database time for the sale, and records the authenticated Admin. It locks the requested products in ascending ID order and snapshots their unit prices and costs from PostgreSQL. A single transaction creates the sale header, deducts stock, saves the sale items, and records their `SALE` movements. If any step fails, the transaction rolls back all writes.
+The server generates the sale number, uses the database time for the sale, and records the authenticated Admin. It locks the requested products in ascending ID order and captures their names, SKUs, unit prices, and costs from the locked rows. A single transaction creates the sale header, deducts stock, saves the sale items, and records their `SALE` movements. If any step fails, the transaction rolls back all writes.
 
-Sale summaries include `saleNumber`, `soldAt`, `createdBy`, `itemCount` (distinct product lines), `totalAmount`, `totalCost`, and `grossProfit`. Money is returned as exact decimal strings in THB, including negative gross profit when costs exceed revenue. Sale detail includes item quantities, price and cost snapshots, line totals, and the products' current SKU and name. Historical prices and amounts are preserved when products are edited or deactivated.
+Sale summaries include `saleNumber`, `soldAt`, `createdBy`, `itemCount` (distinct product lines), `totalAmount`, `totalCost`, and `grossProfit`. Money is returned as exact decimal strings in THB, including negative gross profit when costs exceed revenue. Sale detail returns item quantities, line totals, and the stored `sku`, `name`, `unitPrice`, and `unitCost` for each line. Catalog edits and deactivation leave these details intact. For databases initialized before product snapshots were added, apply the [sales snapshot migration](docs/database.md#upgrade-existing-databases) before starting the updated backend.
 
 Sale lists support `limit` from 1 to 100 (default 50) and `offset` starting at 0. The API returns `400` for invalid requests, `401` for missing or invalid credentials, `404` for an unknown sale, `422` for an unknown or inactive product, and `409` for insufficient stock or missing inventory. Product-related conflicts include the affected `productId`.
 

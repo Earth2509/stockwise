@@ -46,6 +46,8 @@ CREATE TABLE sales (
 CREATE TABLE sale_items (
     sale_id integer NOT NULL REFERENCES sales (id),
     product_id integer NOT NULL REFERENCES products (id),
+    product_name text NOT NULL,
+    product_sku text NOT NULL,
     quantity integer NOT NULL CHECK (quantity > 0),
     unit_price numeric(12, 2) NOT NULL CHECK (unit_price >= 0 AND unit_price <> 'NaN'::numeric),
     unit_cost numeric(12, 2) NOT NULL CHECK (unit_cost >= 0 AND unit_cost <> 'NaN'::numeric),

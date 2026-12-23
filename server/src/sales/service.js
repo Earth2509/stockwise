@@ -46,10 +46,10 @@ export async function getSale(db, saleId) {
   if (!sale) return null;
 
   const { rows: items } = await db.query(
-    `SELECT i.product_id AS "productId", p.sku, p.name, i.quantity,
+    `SELECT i.product_id AS "productId", i.product_sku AS sku, i.product_name AS name, i.quantity,
             i.unit_price AS "unitPrice", i.unit_cost AS "unitCost",
             (i.quantity * i.unit_price)::text AS "lineTotal"
-     FROM sale_items AS i JOIN products AS p ON p.id = i.product_id
+     FROM sale_items AS i
      WHERE i.sale_id = $1
      ORDER BY i.product_id`,
     [saleId],
@@ -66,7 +66,7 @@ export async function createSale(items, adminId) {
     // Lock all product rows in a consistent order before changing inventory.
     const productIds = items.map(({ productId }) => productId);
     const { rows: products } = await client.query(
-      `SELECT id, unit_price, unit_cost FROM products
+      `SELECT id, name, sku, unit_price, unit_cost FROM products
        WHERE id = ANY($1::integer[]) AND deleted_at IS NULL
        ORDER BY id FOR UPDATE`,
       [productIds],
@@ -85,7 +85,7 @@ export async function createSale(items, adminId) {
     const saleId = header.id;
 
     for (const { productId, quantity } of items) {
-      const { unit_price: unitPrice, unit_cost: unitCost } = productsById.get(productId);
+      const { name, sku, unit_price: unitPrice, unit_cost: unitCost } = productsById.get(productId);
 
       const { rows: [balance] } = await client.query(
         `UPDATE inventory
@@ -100,9 +100,9 @@ export async function createSale(items, adminId) {
       }
 
       await client.query(
-        `INSERT INTO sale_items (sale_id, product_id, quantity, unit_price, unit_cost)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [saleId, productId, quantity, unitPrice, unitCost],
+        `INSERT INTO sale_items (sale_id, product_id, product_name, product_sku, quantity, unit_price, unit_cost)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [saleId, productId, name, sku, quantity, unitPrice, unitCost],
       );
 
       await client.query(

@@ -80,7 +80,9 @@ class DemandDatabaseTests(unittest.TestCase):
                         "INSERT INTO sales(sale_number, sold_at) VALUES (%s, %s) RETURNING id", (number, timestamp),
                     ).fetchone()[0]
                     connection.execute(
-                        "INSERT INTO sale_items(sale_id, product_id, quantity, unit_price, unit_cost) VALUES (%s, 1, %s, 1, 1)",
+                        """INSERT INTO sale_items(sale_id, product_id, product_name, product_sku,
+                                                  quantity, unit_price, unit_cost)
+                           SELECT %s, id, name, sku, %s, 1, 1 FROM products WHERE id = 1""",
                         (sale_id, quantity),
                     )
 

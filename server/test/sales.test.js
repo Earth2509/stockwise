@@ -84,6 +84,7 @@ test('sales history includes seeded sales, exact totals, and pagination', async 
   const detail = await admin('get', `${sales}/${latest.id}`).expect(200);
   assert.equal(detail.body.sale.items.length, 2);
   const ssd = detail.body.sale.items.find(({ sku }) => sku === 'SSD-NVME-1TB');
+  assert.equal(ssd.name, '1 TB NVMe SSD');
   assert.equal(ssd.unitPrice, '2290.00');
   assert.equal(ssd.lineTotal, '6870.00');
 });
@@ -133,10 +134,20 @@ test('a multi-product sale combines quantities and atomically records exact pric
 
   const stored = await admin('get', `${sales}/${sale.id}`).expect(200);
   assert.deepEqual(stored.body.sale, sale);
-  await admin('patch', `/api/products/${first}`).send({ unitPrice: '499.99', unitCost: '50.00' }).expect(200);
+  assert.equal(sale.items[0].name, 'TEST-SALE-FIRST');
+  assert.equal(sale.items[0].sku, 'TEST-SALE-FIRST');
+  await admin('patch', `/api/products/${first}`).send({
+    name: 'Updated product name', sku: 'TEST-SALE-RENAMED', unitPrice: '499.99', unitCost: '50.00',
+  }).expect(200);
   await admin('delete', `/api/products/${second}`).expect(204);
   const afterChanges = await admin('get', `${sales}/${sale.id}`).expect(200);
   assert.deepEqual(afterChanges.body.sale, sale);
+
+  const { body: latest } = await admin('post', sales).send({ items: [line(first, 1)] }).expect(201);
+  const [newItem] = latest.sale.items;
+  assert.equal(newItem.name, 'Updated product name');
+  assert.equal(newItem.sku, 'TEST-SALE-RENAMED');
+  assert.equal(newItem.unitPrice, '499.99');
 });
 
 test('invalid sale input and unavailable products produce no records or stock changes', async () => {

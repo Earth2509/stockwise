@@ -55,6 +55,8 @@ erDiagram
     sale_items {
         integer sale_id PK,FK
         integer product_id PK,FK
+        text product_name
+        text product_sku
         integer quantity
         numeric unit_price
         numeric unit_cost
@@ -91,7 +93,7 @@ erDiagram
 | `products` | Unique normalized SKU, name, description, current unit price and cost, low-stock threshold, lead time in days, and timestamps for creation, updates, and soft deletion. |
 | `inventory` | The product ID is both the primary key and a product reference, which limits the table to one balance per product. A check enforces a nonnegative balance. The product creation workflow inserts its inventory row in the same transaction. |
 | `sales` | Unique sale number, sale time, and actor. The sales workflow commits a header with at least one item. |
-| `sale_items` | A composite key of sale ID and product ID gives each product one line per sale. Positive quantities and nonnegative price and cost snapshots preserve the figures used at the time of sale. |
+| `sale_items` | A composite key of sale ID and product ID gives each product one line per sale. Each line stores the product name, SKU, price, and cost captured at sale time alongside the positive quantity. |
 | `stock_movements` | Records the actor, event time, and optional note with each balance change. A movement linked to a sale must match an existing item for the same product. A unique key permits at most one movement per sale item. Row constraints check the movement type, direction, and quantity. |
 | `forecasts` | Stores a model, predicted quantity, and optional MAE and RMSE for each product, run timestamp, and target date. Each run has at most one row per target date, and the dates fall within days 1–7 in the business time zone. Publish all seven target dates with the same run timestamp in one transaction. |
 
@@ -106,7 +108,7 @@ The Inventory API locks the active product row before updating its inventory. It
 The Sales API uses one checked-out PostgreSQL client for the complete transaction. It applies the steps below and commits only after all sale items and stock movements have been written.
 
 1. Validate a nonempty sale with positive quantities and combine repeated product IDs into one line. Begin a transaction on one database connection.
-2. Lock the referenced products in ascending product ID order, verify they are active, and take unit price and cost snapshots. Insert the sale header and use the guarded update below for each deduction in ascending product ID order.
+2. Lock the referenced products in ascending product ID order, verify they are active, and capture their name, SKU, unit price, and unit cost. Insert the sale header and use the guarded update below for each deduction in ascending product ID order.
 3. Accept a deduction only when the update returns one row. Insert the corresponding sale item and stock movement with the returned balances. Keep the inventory lock through the commit.
 4. Roll back the full transaction when any product has insufficient stock or any write fails. Use the same guarded deduction and movement recording for manual stock out. Record stock in and its movement together.
 
@@ -150,6 +152,24 @@ Open Adminer at the configured host port and use the settings below. Its server 
 | Username | `POSTGRES_USER` from `.env` |
 | Password | `POSTGRES_PASSWORD` from `.env` |
 | Database | `POSTGRES_DB` from `.env` |
+
+## Upgrade existing databases
+
+Databases initialized before product snapshots were added need [migration 001](../database/migrations/001-sale-item-product-snapshots.sql). Fresh databases get the columns from `schema.sql`. Back up the target database and stop the application services that use it before migrating. The migration acquires an exclusive lock on `sale_items` and rolls back if it cannot get a required lock within five seconds.
+
+From the repository root in PowerShell, with the regular `postgres` service running, use the configured database and user from `.env`.
+
+```powershell
+docker compose stop frontend backend ml-service
+if ($LASTEXITCODE -ne 0) { throw 'Could not stop application services.' }
+Get-Content -LiteralPath 'database/migrations/001-sale-item-product-snapshots.sql' -Raw | docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U stockwise -d stockwise
+if ($LASTEXITCODE -ne 0) { throw 'Migration failed.' }
+docker compose up -d --build --wait
+```
+
+For the isolated demo stack, pipe the same file to `docker compose -p stockwise-demo --env-file .env.demo -f docker-compose.demo.yml exec -T demo-postgres psql -X -v ON_ERROR_STOP=1 -U stockwise_demo -d stockwise_demo` before rebuilding and starting that stack. For native PostgreSQL, run `psql -X -v ON_ERROR_STOP=1 -d stockwise_dev -f database/migrations/001-sale-item-product-snapshots.sql` with the connection settings for your target.
+
+The migration fills the new columns using each linked product's values at migration time, including archived products. Earlier names or SKUs that were changed before the migration cannot be recovered from the previous schema. Reapplying the migration preserves snapshots already stored. Future sales capture their labels when the sale is recorded.
 
 ## Demo data
 
