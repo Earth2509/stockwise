@@ -31,17 +31,28 @@ ML_SERVICE_TIMEOUT_MS=30000
 "@ | Set-Content -LiteralPath '.env.demo' -Encoding utf8
 ```
 
-Start and verify the demo database.
+For database-only development, start and verify the demo database.
 
 ```powershell
-docker compose -p stockwise-demo --env-file .env.demo -f docker-compose.demo.yml up -d --wait
+docker compose -p stockwise-demo --env-file .env.demo -f docker-compose.demo.yml up -d --wait demo-postgres
 docker compose -p stockwise-demo --env-file .env.demo -f docker-compose.demo.yml ps
 Get-Content -LiteralPath database/demo-verify.sql -Raw | docker compose -p stockwise-demo --env-file .env.demo -f docker-compose.demo.yml exec -T demo-postgres psql -X -v ON_ERROR_STOP=1 -U stockwise_demo -d stockwise_demo
 ```
 
 The first initialization runs the existing schema and the dedicated demo seed. Restarting the same project retains its data. The seed rejects other database names and nonempty tables inside a transaction.
 
-## View the demo in StockWise
+## Run the full-stack demo in Docker
+
+Use the same `.env.demo` file and demo volume. Start all five services and create an admin once for a fresh demo database.
+
+```powershell
+docker compose -p stockwise-demo --env-file .env.demo -f docker-compose.demo.yml up -d --build --wait
+docker compose -p stockwise-demo --env-file .env.demo -f docker-compose.demo.yml exec backend npm run create-admin -- admin@example.test
+```
+
+Open http://127.0.0.1:5473 and sign in. The demo API listens on 4400, FastAPI on 8800, Adminer on 18082, and PostgreSQL on 35432 by default. See the [full-stack Docker guide](docker.md) for custom ports and readiness checks.
+
+## Native development alternative
 
 Install the frontend, backend and ML dependencies using the existing setup guides. In separate PowerShell terminals from the repository root, create a demo admin once, start the backend, ML service, and frontend. These demo ports differ from the regular local services. The dotenv command explicitly overrides any PostgreSQL settings already exported in the terminal.
 
@@ -59,7 +70,7 @@ $env:STOCKWISE_API_TARGET = 'http://127.0.0.1:4400'
 npm.cmd --prefix client run dev -- --host 127.0.0.1 --port 5473 --strictPort
 ```
 
-Open http://127.0.0.1:5473 and sign in using the demo admin.
+Open http://127.0.0.1:5473 and sign in using the demo admin. Use the native alternative only while the containerized frontend and backend are stopped to avoid port conflicts.
 
 - Open Dashboard and select a date range (for example, the last 30 completed days) to see revenue, profit, and top products.
 - Open Inventory and inspect a product's opening stock, weekly replenishments, and sale movements. The low-stock filter includes ten products, five of which have zero stock.
@@ -78,4 +89,4 @@ docker compose -p stockwise-demo --env-file .env.demo -f docker-compose.demo.yml
 
 database/demo-verify.sql checks the initial dataset in a read-only transaction. It verifies counts, 180 consecutive completed dates, multiple demand patterns, sale-item movements, nonnegative running balances, ledger reconciliation, and the stock distribution. Run it before performing new sales or inventory changes.
 
-GitHub Actions starts the isolated demo Compose project, runs the verifier, verifies that the seed rejects a different database and a second run, and removes the disposable project. The regular seed and backend integration fixtures remain unchanged.
+GitHub Actions starts the isolated full-stack demo Compose project, runs the verifier, verifies that the seed rejects a different database and a second run, tests the browser-facing API and forecasting, and removes the disposable project. The regular seed and backend integration fixtures remain unchanged.

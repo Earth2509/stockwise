@@ -6,7 +6,7 @@
 - Login allows only the email and password fields, rejects malformed input, returns a generic error for incorrect credentials, and enforces ten requests per IP address in a fifteen-minute window.
 - Protected endpoints validate input and use parameterized PostgreSQL queries. Inventory and sales updates use transactions and row locks, with regression tests for concurrent sales and rollback.
 - Express uses Helmet, an explicit CORS allowlist, a 100 KB JSON body limit, and `Cache-Control: no-store` for API responses. Frontend authentication requests reject redirects.
-- Local database, Adminer, and ML service ports bind to loopback. The ML container runs as a non-root user with privilege escalation disabled, and its build context excludes environment files and private keys.
+- All local Compose ports bind to loopback. The frontend, backend, and ML containers run as non-root users with privilege escalation disabled. Their build contexts exclude environment files and private keys.
 
 ## Verification
 
@@ -35,7 +35,7 @@ Step 29 local verification passed 59 backend tests, 28 Python tests, frontend li
 
 ## Deployment boundaries
 
-StockWise is a single-admin local development application. Keep `.env` private and generate unique database credentials and a strong JWT secret. A browser sign-out clears the local session, while an issued token remains valid until it expires or the admin is removed. The login rate limiter uses in-memory state for one API instance.
+StockWise is a single-admin local development application. Keep `.env` private and generate unique database credentials and a strong JWT secret. A browser sign-out clears the local session, while an issued token remains valid until it expires or the admin is removed. The login rate limiter uses in-memory state for one API instance. In the local Docker stack, NGINX clears client-supplied forwarding headers, so throttling applies to the direct proxy connection.
 
 Use HTTPS before exposing an API over a network. Keep PostgreSQL, Adminer, and the internal ML service private. Repeat dependency audits regularly because advisory data changes.
 

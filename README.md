@@ -6,6 +6,19 @@ The current setup includes a React and TypeScript frontend shell powered by Vite
 
 ## Getting started
 
+### Full-stack Docker Compose
+
+Configure the root `.env` from `.env.example` if needed, with the database password and a JWT secret. Start the services and create an Admin for a new database.
+
+```sh
+docker compose up -d --build --wait
+docker compose exec backend npm run create-admin -- admin@example.com
+```
+
+Open http://127.0.0.1:5173 (or the configured `FRONTEND_PORT`). See the [Docker setup guide](docs/docker.md) for service ports, health checks, and the isolated demo stack.
+
+### Native local development
+
 Use Node.js 24 and npm. The local setup was verified with Node.js `24.14.0` and npm `11.9.0`.
 
 From the repository root, install dependencies for both applications.

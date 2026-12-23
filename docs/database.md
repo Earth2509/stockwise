@@ -132,7 +132,7 @@ The Dashboard API computes period revenue, cost, gross profit, and units sold fr
 From the repository root, copy `.env.example` to `.env` if you need a new local configuration, then set `POSTGRES_PASSWORD` in `.env`. The default database and user are both `stockwise`.
 
 ```sh
-docker compose up -d --wait
+docker compose up -d --wait postgres adminer
 docker compose ps
 docker compose exec -T postgres psql -U stockwise -d stockwise -c '\dt'
 ```

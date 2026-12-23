@@ -19,6 +19,9 @@ jobs:
       POSTGRES_HOST_PORT: 25433
       ADMINER_HOST_PORT: 18081
       ML_SERVICE_HOST_PORT: 18003
+      FRONTEND_PORT: 15173
+      API_PORT: 24000
+      CORS_ORIGINS: http://127.0.0.1:15173
       ML_SERVICE_URL: http://127.0.0.1:18003
       STOCKWISE_COMPOSE_SMOKE: '1'
       PYTHONDONTWRITEBYTECODE: '1'
@@ -66,13 +69,27 @@ jobs:
             printf 'STOCKWISE_TEST_DATABASE_URL=%s\n' "$test_url"
           } >> "$GITHUB_ENV"
 
-      - name: Start disposable PostgreSQL, Adminer and ML containers
+      - name: Start the disposable full stack
         run: |
           docker compose -p stockwise-ci config --quiet
-          docker compose -p stockwise-ci up -d --build --wait --wait-timeout 180
+          docker compose -p stockwise-ci up -d --build --wait --wait-timeout 240
           docker compose -p stockwise-ci ps
           curl --fail --silent --show-error --retry 5 --retry-connrefused --max-time 10 --output /dev/null "http://127.0.0.1:${ADMINER_HOST_PORT}/"
           test "$(docker compose -p stockwise-ci exec -T ml-service id -u)" = "10001"
+          test "$(docker compose -p stockwise-ci exec -T backend id -u)" != "0"
+          test "$(docker compose -p stockwise-ci exec -T frontend id -u)" != "0"
+
+      - name: Verify production frontend and backend over HTTP
+        run: |
+          admin_password="$(openssl rand -hex 24)"
+          printf '::add-mask::%s\n' "$admin_password"
+          docker compose -p stockwise-ci exec -T -e STOCKWISE_ADMIN_PASSWORD="$admin_password" \
+            backend npm run create-admin -- compose-http-admin@example.test
+          STOCKWISE_HTTP_SMOKE_MODE=regular \
+          STOCKWISE_HTTP_FRONTEND_URL="http://127.0.0.1:$FRONTEND_PORT" \
+          STOCKWISE_HTTP_API_URL="http://127.0.0.1:$API_PORT" \
+          STOCKWISE_HTTP_ADMIN_PASSWORD="$admin_password" \
+            node server/test-support/http-compose-smoke.js
 
       - name: Backend integration tests
         run: npm --prefix server test
@@ -111,22 +128,39 @@ jobs:
 
   verify-demo-dataset:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    env:
+      POSTGRES_DB: stockwise_demo
+      DEMO_FRONTEND_PORT: 5473
+      DEMO_API_PORT: 4400
+      CORS_ORIGINS: http://127.0.0.1:5473
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
       - name: Generate disposable demo credentials
         run: |
           demo_password="$(openssl rand -hex 32)"
-          printf '::add-mask::%s\n' "$demo_password"
-          printf 'DEMO_POSTGRES_PASSWORD=%s\n' "$demo_password" >> "$GITHUB_ENV"
+          jwt_secret="$(openssl rand -hex 32)"
+          printf '::add-mask::%s\n' "$demo_password" "$jwt_secret"
+          {
+            printf 'DEMO_POSTGRES_PASSWORD=%s\n' "$demo_password"
+            printf 'JWT_SECRET=%s\n' "$jwt_secret"
+          } >> "$GITHUB_ENV"
 
-      - name: Initialize and verify the isolated demo dataset
+      - name: Start the isolated demo full stack and verify the dataset
         run: |
           docker compose -p stockwise-demo -f docker-compose.demo.yml config --quiet
-          docker compose -p stockwise-demo -f docker-compose.demo.yml up -d --wait --wait-timeout 120
+          docker compose -p stockwise-demo -f docker-compose.demo.yml up -d --build --wait --wait-timeout 240
+          docker compose -p stockwise-demo -f docker-compose.demo.yml ps
+          curl --fail --silent --show-error --retry 5 --retry-connrefused --max-time 10 --output /dev/null "http://127.0.0.1:18082/"
+          test "$(docker compose -p stockwise-demo -f docker-compose.demo.yml exec -T backend id -u)" != "0"
+          test "$(docker compose -p stockwise-demo -f docker-compose.demo.yml exec -T frontend id -u)" != "0"
           docker compose -p stockwise-demo -f docker-compose.demo.yml exec -T demo-postgres \
             psql -X -v ON_ERROR_STOP=1 -U stockwise_demo -d stockwise_demo < database/demo-verify.sql
 
@@ -148,6 +182,18 @@ jobs:
           grep -F 'Demo seed requires an empty schema' <<< "$repeat_output"
           docker compose -p stockwise-demo -f docker-compose.demo.yml exec -T demo-postgres \
             psql -X -v ON_ERROR_STOP=1 -U stockwise_demo -d stockwise_demo < database/demo-verify.sql
+
+      - name: Verify full-stack demo over HTTP
+        run: |
+          admin_password="$(openssl rand -hex 24)"
+          printf '::add-mask::%s\n' "$admin_password"
+          docker compose -p stockwise-demo -f docker-compose.demo.yml exec -T \
+            -e STOCKWISE_ADMIN_PASSWORD="$admin_password" backend npm run create-admin -- compose-http-admin@example.test
+          STOCKWISE_HTTP_SMOKE_MODE=demo \
+          STOCKWISE_HTTP_FRONTEND_URL="http://127.0.0.1:$DEMO_FRONTEND_PORT" \
+          STOCKWISE_HTTP_API_URL="http://127.0.0.1:$DEMO_API_PORT" \
+          STOCKWISE_HTTP_ADMIN_PASSWORD="$admin_password" \
+            node server/test-support/http-compose-smoke.js
 
       - name: Remove disposable demo containers and database
         if: always()
