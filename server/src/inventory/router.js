@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { requireAdmin } from '../auth/router.js';
 import { pool } from '../db/pool.js';
-import { integerMax, isNonnegativeInteger, isText, parseId, parsePagination } from '../validation.js';
+import { integerMax, isNonnegativeInteger, isText, parseId, parseListQuery, parsePagination } from '../validation.js';
 
 const inventoryColumns = `
   i.product_id AS "productId", p.sku, p.name, i.quantity_on_hand AS "quantityOnHand",
@@ -12,6 +12,13 @@ const movementColumns = `
   id, product_id AS "productId", sale_id AS "saleId", movement_type AS "movementType", quantity,
   balance_before AS "balanceBefore", balance_after AS "balanceAfter",
   occurred_at AS "occurredAt", created_by AS "createdBy", note`;
+
+const inventorySortColumns = {
+  id: 'i.product_id',
+  name: 'lower(p.name)',
+  sku: 'lower(p.sku)',
+  quantityOnHand: 'i.quantity_on_hand',
+};
 
 export const inventoryRouter = Router();
 
@@ -25,19 +32,20 @@ inventoryRouter.param('productId', (request, response, next, value) => {
 });
 
 inventoryRouter.get('/', async (request, response) => {
-  const page = parsePagination(request.query);
+  const listing = parseListQuery(request.query, inventorySortColumns);
   const { lowStock } = request.query;
-  if (!page || (lowStock !== undefined && lowStock !== 'true' && lowStock !== 'false')) {
-    return response.status(400).json({ error: 'Invalid lowStock, limit, or offset' });
+  if (!listing || (lowStock !== undefined && lowStock !== 'true' && lowStock !== 'false')) {
+    return response.status(400).json({ error: 'Invalid lowStock, search, sortBy, sortDir, limit, or offset' });
   }
 
   const { rows: inventory } = await pool.query(
     `SELECT ${inventoryColumns}
      FROM inventory AS i JOIN products AS p ON p.id = i.product_id
      WHERE p.deleted_at IS NULL AND ($1::boolean IS NULL OR (i.quantity_on_hand <= p.low_stock_threshold) = $1)
-     ORDER BY i.product_id
+       AND ($4::text IS NULL OR strpos(lower(p.name), lower($4)) > 0 OR strpos(lower(p.sku), lower($4)) > 0)
+     ORDER BY ${listing.sortColumn} ${listing.sortDirection}, i.product_id ASC
      LIMIT $2 OFFSET $3`,
-    [lowStock ?? null, page.limit, page.offset],
+    [lowStock ?? null, listing.limit, listing.offset, listing.search],
   );
   return response.json({ inventory });
 });

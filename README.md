@@ -97,7 +97,7 @@ Send `Authorization: Bearer <token>` on every catalog request. Get a token from 
 | `POST` | `/api/categories` | `201` with `{ category }` |
 | `GET`, `PATCH` | `/api/categories/:id` | `200` with `{ category }` |
 | `DELETE` | `/api/categories/:id` | `204` when no products reference the category |
-| `GET` | `/api/products` | `200` with `{ products }`, ordered by ID |
+| `GET` | `/api/products` | `200` with `{ products }`, ordered by ID by default |
 | `POST` | `/api/products` | `201` with `{ product }` and a zero-stock inventory record |
 | `GET`, `PATCH` | `/api/products/:id` | `200` with `{ product }` |
 | `DELETE` | `/api/products/:id` | `204` after deactivating the product |
@@ -106,7 +106,7 @@ For category creation and updates, send a JSON object with a `name` of up to 120
 
 For product creation, send `categoryId`, `sku` (up to 64 characters), `name` (up to 160), `unitPrice`, `unitCost`, and `leadTimeDays`. Optional fields are `description` (up to 2,000 characters or `null`) and `lowStockThreshold` (defaults to zero). Send `PATCH` with the fields to change. Prices and costs accept nonnegative numbers or decimal strings with up to ten integer digits and two fractional digits. The API returns money as decimal strings, such as `"1490.90"`, to preserve precision. Lead time and threshold are nonnegative integers.
 
-Product lists accept an optional `categoryId`, a `limit` between 1 and 100 (default 50), and an `offset` starting at 0. For example, `GET /api/products?categoryId=1&limit=20&offset=0` lists the first page for category 1. Deactivated products are excluded from lists and return `404` on detail, update, and delete requests. They keep their SKU, inventory, and history.
+Product lists accept an optional `categoryId`, `search`, `sortBy`, and `sortDir`, plus a `limit` between 1 and 100 (default 50) and an `offset` starting at 0. Search accepts up to 160 characters and matches literal substrings in the name or SKU without regard to case. Surrounding whitespace is ignored. Sort fields are `id` (default), `name`, `sku`, `unitPrice`, and `createdAt`. Use `sortDir=asc` (default) or `sortDir=desc`. Ties are ordered by ascending product ID. For example, `GET /api/products?categoryId=1&search=keyboard&sortBy=unitPrice&sortDir=asc&limit=20` searches the selected category and sorts all matches before returning the first page. Deactivated products are excluded from lists and return `404` on detail, update, and delete requests. They keep their SKU, inventory, and history.
 
 The API returns `400` for invalid input, `401` for missing or invalid credentials, `404` for missing records, `409` for duplicate names or SKUs and for referenced categories, and `422` when a product references a category that does not exist.
 
@@ -116,13 +116,13 @@ Send `Authorization: Bearer <token>` for all inventory requests. The inventory l
 
 | Method | Endpoint | Result |
 | --- | --- | --- |
-| `GET` | `/api/inventory` | `200` with `{ inventory }` as a list ordered by product ID |
+| `GET` | `/api/inventory` | `200` with `{ inventory }`, ordered by product ID by default |
 | `GET` | `/api/inventory/:productId` | `200` with `{ inventory }` for one product |
 | `POST` | `/api/inventory/:productId/stock-in` | `201` with the recorded `{ movement }` |
 | `POST` | `/api/inventory/:productId/stock-out` | `201` with the recorded `{ movement }` |
 | `GET` | `/api/inventory/:productId/movements` | `200` with `{ movements }`, newest first |
 
-The list and movement history accept `limit` from 1 to 100 (default 50) and `offset` starting at 0. The inventory list also accepts `lowStock=true` or `lowStock=false`. Movement history remains available by product ID after deactivation and includes manual and sale movements.
+The list and movement history accept `limit` from 1 to 100 (default 50) and `offset` starting at 0. The inventory list also accepts `lowStock=true` or `lowStock=false` and the same literal `search` option as products. Inventory supports `sortBy=id` (default), `name`, `sku`, or `quantityOnHand`, and `sortDir=asc` (default) or `desc`. Filtering and sorting take place before pagination. Ties use ascending product ID. For example, `GET /api/inventory?lowStock=true&search=ssd&sortBy=quantityOnHand` shows the matching low-stock items from lowest to highest balance. Movement history remains available by product ID after deactivation and includes manual and sale movements.
 
 Stock in and stock out accept a positive integer `quantity` and an optional `note` of up to 500 characters. For example, send the following JSON when receiving five units.
 
