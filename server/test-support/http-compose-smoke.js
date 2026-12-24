@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 
 const mode = process.env.STOCKWISE_HTTP_SMOKE_MODE;
 const fixture = mode === 'demo'
@@ -65,10 +66,11 @@ const { token } = await login.json();
 assert.ok(typeof token === 'string' && token.split('.').length === 3);
 
 async function admin(path, status = 200, options = {}) {
-  return (await response(frontend, path, status, {
+  const result = await response(frontend, path, status, {
     ...options,
     headers: { Authorization: 'Bearer ' + token, ...options.headers },
-  })).json();
+  });
+  if (status !== 204) return result.json();
 }
 
 const { user } = await admin('/api/auth/me');
@@ -83,31 +85,91 @@ const { summary } = await admin('/api/dashboard');
 assert.equal(summary.activeProductCount, fixture.products);
 console.log('Browser-facing API proxy, login, protected endpoints and query forwarding passed.');
 
-const product = products.find(({ sku }) => sku === fixture.sku);
-assert.ok(product, 'Expected the seeded product');
-const inventoryPath = '/api/inventory/' + product.id;
-const { inventory: before } = await admin(inventoryPath);
-assert.ok(before.quantityOnHand > 0);
-const { sale } = await admin('/api/sales', 201, {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ items: [{ productId: product.id, quantity: 1 }] }),
+function json(method, body, headers = {}) {
+  return { method, headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) };
+}
+
+const runId = randomUUID();
+const { category } = await admin('/api/categories', 201, json('POST', { name: 'Integration ' + runId }));
+const categoryPath = '/api/categories/' + category.id;
+const categoryName = 'Updated integration ' + runId;
+await admin(categoryPath, 200, json('PATCH', { name: categoryName }));
+assert.equal((await admin(categoryPath)).category.name, categoryName);
+
+const { product } = await admin('/api/products', 201, json('POST', {
+  categoryId: category.id, name: 'Integration keyboard', sku: 'TEST-' + runId.toUpperCase(),
+  unitPrice: '24.50', unitCost: '10.00', lowStockThreshold: 10, leadTimeDays: 2,
+}));
+const productPath = '/api/products/' + product.id;
+const searchParams = new URLSearchParams({
+  search: product.sku.toLowerCase(), categoryId: String(category.id),
+  sortBy: 'unitPrice', sortDir: 'desc', limit: '1',
 });
-assert.equal(sale.items[0].quantity, 1);
+const { products: matches } = await admin('/api/products?' + searchParams);
+assert.deepEqual(matches.map(({ id }) => id), [product.id]);
+console.log('Category management, product creation, and filtered product search passed.');
+
+const inventoryPath = '/api/inventory/' + product.id;
+assert.equal((await admin(inventoryPath)).inventory.quantityOnHand, 0);
+await admin(inventoryPath + '/stock-in', 201, json('POST', { quantity: 12 }));
+await admin(inventoryPath + '/stock-out', 201, json('POST', { quantity: 2 }));
+await admin(inventoryPath + '/stock-out', 409, json('POST', { quantity: 11 }));
+const stockParams = new URLSearchParams({
+  search: product.sku, lowStock: 'true', sortBy: 'quantityOnHand', sortDir: 'asc',
+});
+const { inventory: balances } = await admin('/api/inventory?' + stockParams);
+assert.deepEqual(balances.map(({ productId, quantityOnHand }) => [productId, quantityOnHand]), [[product.id, 10]]);
+
+const saleHeaders = { 'Idempotency-Key': runId };
+const saleOptions = json('POST', { items: [{ productId: product.id, quantity: 2 }] }, saleHeaders);
+const attempts = await Promise.all(Array.from({ length: 4 }, () => admin('/api/sales', 201, saleOptions)));
+const { sale } = attempts[0];
+for (const attempt of attempts) assert.deepEqual(attempt.sale, sale);
+assert.equal(sale.items[0].quantity, 2);
+await admin('/api/sales', 409, json('POST', { items: [{ productId: product.id, quantity: 3 }] }, saleHeaders));
+
 const { inventory: after } = await admin(inventoryPath);
-assert.equal(after.quantityOnHand, before.quantityOnHand - 1);
-const { movements } = await admin(inventoryPath + '/movements?limit=1');
+assert.equal(after.quantityOnHand, 8);
+const { movements } = await admin(inventoryPath + '/movements?limit=10');
+assert.deepEqual(movements.map(({ movementType, balanceAfter }) => [movementType, balanceAfter]), [
+  ['SALE', 8], ['OUT', 10], ['IN', 12],
+]);
 assert.equal(movements[0].saleId, sale.id);
-assert.equal(movements[0].balanceAfter, after.quantityOnHand);
-console.log('Proxied sale, inventory update and stock movement passed.');
+const { sales } = await admin('/api/sales?limit=20');
+assert.equal(sales.filter(({ id }) => id === sale.id).length, 1);
+
+await admin(productPath, 200, json('PATCH', { name: 'Renamed keyboard', sku: 'RENAMED-' + runId.toUpperCase() }));
+await admin(productPath, 204, { method: 'DELETE' });
+await admin(productPath, 404);
+assert.deepEqual((await admin('/api/sales/' + sale.id)).sale, sale);
+assert.deepEqual((await admin('/api/sales', 201, saleOptions)).sale, sale);
+assert.equal(sale.items[0].name, product.name);
+assert.equal(sale.items[0].sku, product.sku);
+console.log('Manual stock movements, concurrent sale retries, and historical product snapshots passed.');
+
+const saleDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Bangkok' }).format(new Date(sale.soldAt));
+const dashboard = await admin('/api/dashboard?startDate=' + saleDate + '&endDate=' + saleDate);
+const soldProduct = dashboard.topProducts.find(({ productId }) => productId === product.id);
+assert.equal(soldProduct?.unitsSold, '2');
+assert.equal(soldProduct?.revenue, '49.00');
+assert.equal(dashboard.summary.activeProductCount, fixture.products);
+console.log('Dashboard counted the sale once and excluded the archived product from active inventory.');
 
 if (mode === 'demo') {
-  const { forecast } = await admin('/api/forecasts/' + product.id, 201, { method: 'POST' });
+  const demandProduct = products.find(({ sku }) => sku === fixture.sku);
+  assert.ok(demandProduct, 'Expected the seeded forecast product');
+  const forecastPath = '/api/forecasts/' + demandProduct.id;
+  const { history } = await admin(forecastPath + '/history');
+  assert.equal(history.productId, demandProduct.id);
+  assert.equal(history.actuals.length, 14);
+  const { forecast } = await admin(forecastPath, 201, { method: 'POST' });
   assert.equal(forecast.predictions.length, 7);
   assert.notEqual(forecast.mae, null);
   assert.notEqual(forecast.rmse, null);
-  const { recommendation } = await admin('/api/reorder-recommendations/' + product.id);
+  assert.deepEqual((await admin(forecastPath)).forecast, forecast);
+  const { recommendation } = await admin('/api/reorder-recommendations/' + demandProduct.id);
+  const { inventory } = await admin('/api/inventory/' + demandProduct.id);
   assert.equal(recommendation.status, 'available');
-  assert.equal(recommendation.quantityOnHand, after.quantityOnHand);
-  console.log('Demo forecast generation and reorder recommendation through the frontend proxy passed.');
+  assert.equal(recommendation.quantityOnHand, inventory.quantityOnHand);
+  console.log('Demo demand history, saved forecast, and reorder recommendation passed.');
 }
