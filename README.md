@@ -1,48 +1,40 @@
 # StockWise
 
-StockWise is a portfolio project for a single-warehouse inventory management system with seven-day demand forecasting. It is designed for one admin workflow covering products, categories, stock movements, sales, and reorder recommendations.
+StockWise is a single-warehouse inventory app with seven-day demand forecasts and reorder recommendations. An Admin can manage the catalog, track stock movements, record sales, and review revenue and inventory in one dashboard.
 
-The current setup includes a React and TypeScript frontend shell powered by Vite and an Express API with PostgreSQL connectivity, Admin authentication, catalog management, inventory, transactional sales, and dashboard metrics.
+- Search products by name or SKU and sort the catalog by name, SKU, price, or date added. Filter stock by availability and review its movement history.
+- Record sales in a PostgreSQL transaction that checks and deducts stock. Sale history preserves the labels and prices recorded at the time of sale. Retrying a keyed sale returns the original result.
+- Generate seven-day forecasts from daily sales, compare model errors with MAE and RMSE, and use forecasts and lead times to calculate reorder recommendations.
+
+The frontend uses React, TypeScript, Tailwind CSS, and Recharts. Express handles authentication and business transactions in PostgreSQL. A FastAPI service uses Pandas and Scikit-learn to prepare demand and run the forecast models.
 
 ## Getting started
 
-### Full-stack Docker Compose
+Install Git and start Docker with the Compose plugin. The Docker setup runs the app, PostgreSQL, Adminer, and the forecast service in containers. [Install Docker Compose](https://docs.docker.com/compose/install/)
 
-Configure the root `.env` from `.env.example` if needed, with the database password and a JWT secret. Start the services and create an Admin for a new database.
+```sh
+git clone https://github.com/Earth2509/stockwise.git
+cd stockwise
+docker compose version
+```
+
+For a first-time setup, copy `.env.example` to `.env` in the repository root. Use `cp .env.example .env` in Bash or `Copy-Item .env.example .env` in PowerShell. In `.env`, set `POSTGRES_PASSWORD` and `JWT_SECRET` to two different generated values. The JWT secret must be at least 32 bytes. The setup guide includes a secret generation command that runs in Docker. [Configure the environment](docs/docker.md#2-configure-env)
 
 ```sh
 docker compose up -d --build --wait
+docker compose ps
 docker compose exec backend npm run create-admin -- admin@example.com
 ```
 
-Open http://127.0.0.1:5173 (or the configured `FRONTEND_PORT`). See the [Docker setup guide](docs/docker.md) for service ports, health checks, and the isolated demo stack.
+Enter and confirm an Admin password in the terminal. Open the app and sign in with the email and password from that command. Reuse the existing Admin and database password on later starts. [Open StockWise](http://127.0.0.1:5173/)
+
+- **Docker setup** covers configuration, startup checks, Adminer, port conflicts, and stopping the stack. [Docker setup guide](docs/docker.md)
+- **Portfolio demo** uses a separate database with 25 products and 180 completed Bangkok business dates of synthetic sales. [Start the isolated demo](docs/demo.md#run-the-full-stack-demo-in-docker)
+- **Existing volumes** need the database migrations before using the updated backend. [Upgrade an existing database](docs/database.md#upgrade-existing-databases)
 
 ### Native local development
 
-Use Node.js 24 and npm. The local setup was verified with Node.js `24.14.0` and npm `11.9.0`.
-
-From the repository root, install dependencies for both applications.
-
-```sh
-npm --prefix client ci
-npm --prefix server ci
-```
-
-Start the frontend in one terminal from the repository root.
-
-```sh
-npm --prefix client run dev -- --host 127.0.0.1 --port 5173 --strictPort
-```
-
-Open the [frontend](http://127.0.0.1:5173/).
-
-Start the API in another terminal from the repository root.
-
-```sh
-npm --prefix server run dev
-```
-
-The API listens at `http://127.0.0.1:4000`. If PowerShell blocks the `npm.ps1` script, use `npm.cmd` in place of `npm`.
+Use Node.js 24 and npm for the app and Python 3.12 for FastAPI. You can run Vite, Express, and FastAPI locally with PostgreSQL and Adminer in Docker. [Native development setup](docs/docker.md#native-app-development)
 
 ## Health check
 
@@ -196,7 +188,7 @@ npm.cmd --prefix server test
 
 ## Frontend development
 
-The frontend uses Tailwind CSS and React Router for the responsive application shell, protected Admin routes, product and category management, inventory management, sales management, and forecasting. The dashboard displays sales trends, top products, and current inventory metrics using the Dashboard API and Recharts. The Forecasting page shows product-specific actual and predicted demand, model metrics, and reorder guidance. Start PostgreSQL, the backend on port 4000, and the frontend on port 5173. Create an Admin as described in [Admin authentication](#admin-authentication) and sign in through the frontend. The Vite development server forwards `/api` to the backend. See the [frontend setup guide](client/README.md) for routes, configuration, and checks.
+The frontend uses Tailwind CSS and React Router for the responsive application shell, protected Admin routes, product and category management, inventory management, sales management, and forecasting. The dashboard displays sales trends, top products, and current inventory metrics using the Dashboard API and Recharts. The Forecasting page shows product-specific actual and predicted demand, model metrics, and reorder guidance. For local startup and API proxy settings, follow [native development setup](docs/docker.md#native-app-development). The frontend guide lists the routes and checks. [Frontend guide](client/README.md)
 
 ### Frontend checks
 
@@ -297,13 +289,6 @@ See the [security and testing guide](docs/security.md) for the automated checks,
 | [`ml-service/`](ml-service/) | Python demand preparation, model comparison, and FastAPI forecasting service |
 | [`database/`](database/) | PostgreSQL schema and seed data |
 | [`docs/`](docs/) | Project documentation |
-
-## Roadmap
-
-- **Database and authentication** — Set up PostgreSQL with Docker Compose and implement admin sign-in with bcrypt and JWT.
-- **Inventory and sales** — Add product and category management, stock in and out, movement history, and sales. Use PostgreSQL transactions and rollbacks to keep sales and stock updates consistent and prevent concurrent sales from driving stock below zero.
-- **Dashboard** — Build sales and inventory views with React, Tailwind CSS, and Recharts.
-- **Forecasting** — Use daily sales history to compare Moving Average, Seasonal Naive, and Random Forest models with MAE and RMSE. Evaluate on later dates to avoid data leakage, and use the seven-day forecast to calculate reorder points and suggested quantities.
 
 ## License
 

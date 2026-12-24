@@ -1,6 +1,6 @@
 # StockWise demand forecasting
 
-The forecasting pipeline reads recorded sales from PostgreSQL, prepares daily demand for active products, and compares seven-day forecasting models. Python 3.12, Pandas, Psycopg and Scikit-learn provide the data and modeling workflow. FastAPI integration follows in a later stage.
+The forecasting pipeline reads recorded sales from PostgreSQL, prepares daily demand for active products, and compares seven-day forecasting models. Python 3.12, Pandas, Psycopg and Scikit-learn provide the data and modeling workflow. FastAPI serves seven-day predictions to the Express backend.
 
 ## Setup
 

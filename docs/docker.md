@@ -1,72 +1,138 @@
-# Full-stack Docker Compose
+# StockWise Docker setup
 
-StockWise has two independent Compose projects. Both use a Vite production build served by unprivileged NGINX, a non-root Node.js Express API, PostgreSQL, FastAPI, and Adminer. The existing regular and demo database volumes are preserved.
+StockWise runs as five Compose services on a local machine. The standard project, `stockwise`, starts with a small seed dataset. The isolated `stockwise-demo` project has its own database and volume for trying the forecast workflow with synthetic sales. [Demo dataset and setup](demo.md)
 
-The browser requests /api on the same frontend origin. NGINX resolves the backend by its Compose service name, forwards the request path and query, and serves the React entry page for client-side navigation. The backend connects to PostgreSQL on port 5432 and to the ML service at http://ml-service:8000 inside the project network. Host ports are for local browser access and diagnostics. NGINX and backend containers have health checks, and the backend waits for PostgreSQL to become healthy.
+## 1. Clone and check Docker
 
-## Local ports
+Install Git and Docker Compose. Start Docker Desktop on Windows or macOS, or start Docker Engine with the Compose plugin on Linux. Continue when `docker version` shows both client and server information. [Install Docker Compose](https://docs.docker.com/compose/install/)
 
-All published ports bind to 127.0.0.1. These are the defaults when no host override is configured.
+```sh
+git clone https://github.com/Earth2509/stockwise.git
+cd stockwise
+docker version
+docker compose version
+```
 
-| Service | Regular project | Demo project |
-| --- | ---: | ---: |
-| Frontend (NGINX) | 5173 | 5473 |
-| Backend (Express) | 4000 | 4400 |
-| PostgreSQL | 15432 | 35432 |
-| ML service (FastAPI) | 8000 | 8800 |
-| Adminer | 8080 | 18082 |
+Run the remaining commands from the repository root. Docker builds the frontend, backend, and forecast service from this checkout.
 
-The regular project's ports can be configured in the root .env using FRONTEND_PORT, API_PORT, POSTGRES_HOST_PORT, ML_SERVICE_HOST_PORT, and ADMINER_HOST_PORT. The demo project uses DEMO_FRONTEND_PORT, DEMO_API_PORT, DEMO_POSTGRES_PORT, DEMO_ML_SERVICE_PORT, and DEMO_ADMINER_PORT in .env.demo. Update CORS_ORIGINS if cross-origin API requests need to be permitted from a different frontend port. Browser requests through the NGINX proxy stay same-origin.
+## 2. Configure .env
 
-## Regular full stack
+Create `.env` from `.env.example` for a new checkout. Keep the existing file when restarting or upgrading an existing database.
 
-From the repository root, create .env from .env.example if it does not already exist. Configure POSTGRES_PASSWORD and a JWT_SECRET of at least 32 UTF-8 bytes. Keep the current database password if an existing volume is in use. Never commit the environment file.
-
-Stop native frontend, backend, or ML processes that are using the same host ports before launching the containers.
+```sh
+# Bash
+if [ ! -f .env ]; then cp .env.example .env; fi
+```
 
 ```powershell
+# PowerShell
+if (-not (Test-Path '.env')) { Copy-Item -LiteralPath '.env.example' -Destination '.env' }
+```
+
+Generate two values in your terminal. This command uses the same Node.js image as the app builds.
+
+```sh
+docker run --rm node:24-bookworm-slim node -e "for (let i = 0; i < 2; i++) console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+Edit `.env` and paste the first line after `POSTGRES_PASSWORD=` and the second after `JWT_SECRET=`. PostgreSQL uses the password when it initializes its volume. The Admin password is separate and will be set in step 3. Keep `.env` local and use a different pair of values for the demo.
+
+If you already have a StockWise volume from an earlier version, follow the migration steps before starting the updated backend. [Upgrade an existing database](database.md#upgrade-existing-databases)
+
+## 3. Start the stack and create an Admin
+
+```sh
+docker compose config --quiet
 docker compose up -d --build --wait
 docker compose ps
 docker compose exec backend npm run create-admin -- admin@example.com
 ```
 
-Create the Admin only for a fresh database. The command prompts for a password. If an account already exists, sign in with it.
+The first startup builds images and initializes PostgreSQL with the schema and seed data. Once the stack is ready, choose an Admin password with at least 15 characters and at most 72 UTF-8 bytes and enter it twice at the prompts. Run the Admin creation command once per account. On later starts, run `docker compose up -d --wait` and sign in with your existing account.
 
-Open http://127.0.0.1:5173 (or your configured frontend port). The health and readiness endpoints are also available through the frontend proxy.
+Open the app and sign in with the Admin email and password. Use your configured `FRONTEND_PORT` if you changed it. [Open StockWise](http://127.0.0.1:5173/)
 
-```powershell
-Invoke-RestMethod http://127.0.0.1:5173/api/health
-Invoke-RestMethod http://127.0.0.1:5173/api/ready
+## 4. Verify the setup
+
+```sh
+curl -fsS http://127.0.0.1:5173/api/health
+curl -fsS http://127.0.0.1:5173/api/ready
 ```
 
-To access Adminer, open the configured Adminer host port and use server postgres, plus the database name, user and password from .env.
+Use `curl.exe` in Windows PowerShell. Expect `{"status":"ok"}` from the health endpoint and `{"status":"ready","database":"connected"}` from readiness. Open Products to find the five seed products in a fresh standard database. The isolated demo includes a longer sales history for trying Forecasting and Reorder Recommendations. [Demo walkthrough](demo.md#demo-walkthrough)
 
-The backend container requires a valid JWT secret and database password at startup. Database-only development remains available with:
+To inspect the database in Adminer, select **PostgreSQL**, enter `postgres` as the server, and use `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` from `.env`. Adminer runs inside the Compose network and uses the PostgreSQL service name. [Open Adminer](http://127.0.0.1:8080/)
 
-```powershell
+## Local ports
+
+Published ports bind to `127.0.0.1`.
+
+| Service | Standard port and setting in `.env` | Demo port and setting in `.env.demo` |
+| --- | --- | --- |
+| Frontend (NGINX) | `5173` · `FRONTEND_PORT` | `5473` · `DEMO_FRONTEND_PORT` |
+| Backend (Express) | `4000` · `API_PORT` | `4400` · `DEMO_API_PORT` |
+| PostgreSQL | `15432` · `POSTGRES_HOST_PORT` | `35432` · `DEMO_POSTGRES_PORT` |
+| FastAPI | `8000` · `ML_SERVICE_HOST_PORT` | `8800` · `DEMO_ML_SERVICE_PORT` |
+| Adminer | `8080` · `ADMINER_HOST_PORT` | `18082` · `DEMO_ADMINER_PORT` |
+
+The browser requests `/api` through NGINX on the frontend origin. Inside the Compose network, Express connects to PostgreSQL on `5432` and to FastAPI at `http://ml-service:8000`. Changing a published port only changes how host programs connect. If a browser calls the API on a different origin, use `CORS_ORIGINS` to allow that origin.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Docker reports it cannot connect to the daemon | Start Docker and confirm that `docker version` shows a server. |
+| Compose reports that no configuration file was provided | Change to the checkout directory that contains `docker-compose.yml`. |
+| Startup reports a port bind error | Stop the process using that host port or set a free port in `.env`. Run `docker compose up -d --wait` again and use the new URL. |
+| Adminer cannot resolve the database host | Check `docker compose ps` and use `postgres` in the standard project or `demo-postgres` in the demo. |
+| The backend is unhealthy or readiness returns HTTP 503 | Check `docker compose logs --tail=100 postgres backend` and verify that your environment matches the existing database credentials. |
+| Forecast generation fails | Check `docker compose logs --tail=100 ml-service backend`. Try a seeded product in the isolated demo to supply a longer demand history. |
+| The Admin email already exists | Use the account's existing password or create an Admin with an unused email address. |
+
+Stop the stack with `docker compose stop`. Its data volume is available when you start it again.
+
+## Native app development
+
+Use Node.js 24 and npm for Vite and Express and Python 3.12 for FastAPI. Follow [environment setup](#2-configure-env) first. If you already launched the full standard stack, stop its frontend, backend, and ML containers to free their ports. Start PostgreSQL and Adminer and install the app dependencies.
+
+```sh
 docker compose up -d --wait postgres adminer
+npm --prefix client ci
+npm --prefix server ci
+npm --prefix server run create-admin -- admin@example.com
 ```
 
-Stop the regular project without deleting its volumes:
+Create the Admin only if you need a new account. In Windows PowerShell, use `npm.cmd` if the npm wrapper is blocked.
+
+Create the ML virtual environment and launch FastAPI in one terminal. Choose the commands for your shell.
+
+```sh
+# Bash
+python3.12 -m venv ml-service/.venv
+ml-service/.venv/bin/python -m pip install -r ml-service/requirements.txt
+ml-service/.venv/bin/python -m uvicorn stockwise_ml.api:app --app-dir ml-service --host 127.0.0.1 --port 8000
+```
 
 ```powershell
-docker compose stop
+py -3.12 -m venv ml-service/.venv
+./ml-service/.venv/Scripts/python.exe -m pip install -r ml-service/requirements.txt
+./ml-service/.venv/Scripts/python.exe -m uvicorn stockwise_ml.api:app --app-dir ml-service --host 127.0.0.1 --port 8000
 ```
+
+Start Express and Vite in separate terminals from the repository root.
+
+```sh
+npm --prefix server run dev
+```
+
+```sh
+npm --prefix client run dev
+```
+
+Vite listens on port `5173` and forwards `/api` to Express on `4000`. If you change the native API port, set `STOCKWISE_API_TARGET` to its URL in the terminal before starting Vite. Express and FastAPI read PostgreSQL settings from the root `.env`. If you change the native FastAPI port, set `ML_SERVICE_URL` in `.env` to match. [Open StockWise](http://127.0.0.1:5173/)
 
 ## Isolated portfolio demo
 
-Follow the [demo dataset guide](demo.md) to generate or reuse .env.demo. Start the complete demo stack using its own Compose project:
+Use the separate demo project to try the forecast workflow on a seeded sales history. The demo guide covers credentials, startup, and data verification. [Start the isolated demo](demo.md#run-the-full-stack-demo-in-docker)
 
-```powershell
-docker compose -p stockwise-demo --env-file .env.demo -f docker-compose.demo.yml up -d --build --wait
-docker compose -p stockwise-demo --env-file .env.demo -f docker-compose.demo.yml ps
-docker compose -p stockwise-demo --env-file .env.demo -f docker-compose.demo.yml exec backend npm run create-admin -- admin@example.test
-```
-
-Open http://127.0.0.1:5473. For the separate Adminer instance at http://127.0.0.1:18082, use server demo-postgres, database stockwise_demo, user stockwise_demo, and the demo password. The existing demo volume is reused, including any account already created.
-
-The full-stack smoke checks write a test sale and, for the demo, generate a forecast only inside the disposable CI projects. They verify rendered assets, SPA deep links, API proxy routing, login, protected endpoints, stock movement integrity, and forecasting. CI also verifies the isolated demo seed before making any test sales.
-
-For local development, the NGINX proxy clears client-provided forwarding headers. The API's in-memory login limiter sees the proxy as the direct peer, consistent with the single-admin local deployment. See the [security guide](security.md) for deployment boundaries.
-
-References: [Docker Compose extends](https://docs.docker.com/compose/how-tos/multiple-compose-files/extends/), [NGINX unprivileged image](https://github.com/nginx/docker-nginx-unprivileged).
+The local Compose setup uses loopback ports and the in-memory login rate limiter. [Security and deployment notes](security.md)
