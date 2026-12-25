@@ -341,7 +341,7 @@ test('invalid keys leave sales untouched and valid keys are scoped to an admin',
   assert.deepEqual(await databaseState([productId]), before);
 
   const email = 'second-sales-admin@example.test';
-  await fixture.pool.query('INSERT INTO users (email, password_hash) VALUES ($1, $2)', [
+  await fixture.pool.query(`INSERT INTO users (email, password_hash, role) VALUES ($1, $2, 'admin')`, [
     email, await bcrypt.hash(fixture.password, 4),
   ]);
   const login = await fixture.api.post('/api/auth/login').send({ email, password: fixture.password }).expect(200);

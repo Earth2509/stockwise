@@ -113,7 +113,7 @@ test('missing, malformed, tampered, unsigned, expired, future and incompatible J
 
 test('a deleted Admin and unavailable JWT configuration cannot authorize requests', async () => {
   const { rows: [admin] } = await fixture.pool.query(
-    'INSERT INTO users(email,password_hash) SELECT $1,password_hash FROM users WHERE id=$2 RETURNING id',
+    `INSERT INTO users (email, password_hash, role) SELECT $1, password_hash, 'admin' FROM users WHERE id = $2 RETURNING id`,
     ['deleted-test@example.com', Number(subject)],
   );
   const token = sign({}, { subject: String(admin.id) });

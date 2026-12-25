@@ -22,7 +22,8 @@ try {
 
   const hash = await bcrypt.hash(password, bcryptCost);
   const result = await pool.query(
-    'INSERT INTO users (email, password_hash) VALUES ($1, $2) ON CONFLICT (email) DO NOTHING RETURNING id',
+    `INSERT INTO users (email, password_hash, role) VALUES ($1, $2, 'admin')
+     ON CONFLICT (email) DO NOTHING RETURNING id`,
     [email, hash],
   );
 

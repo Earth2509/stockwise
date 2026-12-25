@@ -20,7 +20,7 @@ const sku = 'CI-FORECAST-SMOKE';
 async function authenticate() {
   const email = `compose-smoke-${randomBytes(8).toString('hex')}@example.test`;
   const password = randomBytes(24).toString('hex');
-  await pool.query('INSERT INTO users(email, password_hash) VALUES ($1, $2)', [
+  await pool.query(`INSERT INTO users (email, password_hash, role) VALUES ($1, $2, 'admin')`, [
     email, await bcrypt.hash(password, 4),
   ]);
   const { body } = await api.post('/api/auth/login').send({ email, password }).expect(200);

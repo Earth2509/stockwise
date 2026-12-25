@@ -3,7 +3,7 @@
 ## Requirements
 
 - Store one warehouse and one current stock balance per product. Track stock in, manual stock out, and sale deductions with the quantity and balance before and after each movement.
-- Give each administrator a unique email and store their password hash. Normalize emails to lowercase and SKUs to uppercase before writing them.
+- Give each user a unique email, a password hash, a fixed role and an account status. Normalize emails to lowercase and SKUs to uppercase before writing them.
 - Organize products by category and preserve sales and inventory history when a product is deactivated. Set `products.deleted_at` to deactivate a product and keep its SKU reserved.
 - Store quantities as whole units and prices and costs as exact decimals in THB. Store event timestamps with `timestamptz` and group business dates in `Asia/Bangkok`.
 - Record every completed sale and its item quantities, prices, and costs. Calculate sale totals from the recorded item prices and quantities, and gross profit from the recorded prices and costs.
@@ -27,6 +27,10 @@ erDiagram
         integer id PK
         text email UK
         text password_hash
+        text name
+        text role
+        boolean is_active
+        timestamptz created_at
     }
     categories {
         integer id PK
@@ -89,16 +93,16 @@ erDiagram
 
 | Table | Responsibility and constraints |
 | --- | --- |
-| `users` | Admin account identity, normalized unique email, password hash, and creation time. |
+| `users` | Account identity, normalized unique email, password hash, optional display name, role, active status, and creation time. |
 | `categories` | Unique category name and creation time. Each product references one category. |
 | `products` | Unique normalized SKU, name, description, current unit price and cost, low-stock threshold, lead time in days, and timestamps for creation, updates, and soft deletion. |
 | `inventory` | The product ID is both the primary key and a product reference, which limits the table to one balance per product. A check enforces a nonnegative balance. The product creation workflow inserts its inventory row in the same transaction. |
-| `sales` | Unique sale number, sale time, and actor. An optional idempotency key is unique per Admin. The sales workflow commits a header with at least one item. |
+| `sales` | Unique sale number, sale time, and actor. An optional idempotency key is unique per user. The sales workflow commits a header with at least one item. |
 | `sale_items` | A composite key of sale ID and product ID gives each product one line per sale. Each line stores the product name, SKU, price, and cost captured at sale time alongside the positive quantity. |
 | `stock_movements` | Records the actor, event time, and optional note with each balance change. A movement linked to a sale must match an existing item for the same product. A unique key permits at most one movement per sale item. Row constraints check the movement type, direction, and quantity. |
 | `forecasts` | Stores a model, predicted quantity, and optional MAE and RMSE for each product, run timestamp, and target date. Each run has at most one row per target date, and the dates fall within days 1–7 in the business time zone. Publish all seven target dates with the same run timestamp in one transaction. |
 
-`sales.created_by` and `stock_movements.created_by` are nullable for imported and demo history. The live API supplies the authenticated admin ID.
+`sales.created_by` and `stock_movements.created_by` are nullable for imported and demo history. The live API supplies the authenticated user ID. See the [role and permission design](role-based-access-control.md).
 
 The category index supports product filtering. The sales time index supports dashboard date ranges and sales history. The item product index supports per-product demand queries, and the movement index supports chronological history for a selected product. The forecast uniqueness index also supports per-product run history. [PostgreSQL constraints](https://www.postgresql.org/docs/18/ddl-constraints.html)
 
@@ -158,7 +162,7 @@ Open Adminer at the configured host port and use the settings below. Its server 
 
 ## Upgrade existing databases
 
-Apply [migration 001](../database/migrations/001-sale-item-product-snapshots.sql) for product snapshots and [migration 002](../database/migrations/002-sale-idempotency-key.sql) for sales idempotency. Fresh databases get both changes from `schema.sql`. Back up the target database and stop the application services that use it before migrating. Each migration rolls back if it cannot acquire a required lock within five seconds.
+Apply [migration 001](../database/migrations/001-sale-item-product-snapshots.sql) for product snapshots, [migration 002](../database/migrations/002-sale-idempotency-key.sql) for sales idempotency and [migration 003](../database/migrations/003-user-roles-and-status.sql) for user roles and account status. Fresh databases get all three changes from `schema.sql`. Back up the target database and stop the application services that use it before migrating. Each migration rolls back if it cannot acquire a required lock within five seconds.
 
 From the repository root in PowerShell, with the regular `postgres` service running, use the configured database and user from `.env`.
 
@@ -167,7 +171,8 @@ docker compose stop frontend backend ml-service
 if ($LASTEXITCODE -ne 0) { throw 'Could not stop application services.' }
 $migrations = @(
     'database/migrations/001-sale-item-product-snapshots.sql',
-    'database/migrations/002-sale-idempotency-key.sql'
+    'database/migrations/002-sale-idempotency-key.sql',
+    'database/migrations/003-user-roles-and-status.sql'
 )
 foreach ($migration in $migrations) {
     Get-Content -LiteralPath $migration -Raw | docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U stockwise -d stockwise
@@ -177,6 +182,8 @@ docker compose up -d --build --wait
 ```
 
 For the isolated demo stack, pipe the same files in order to `docker compose -p stockwise-demo --env-file .env.demo -f docker-compose.demo.yml exec -T demo-postgres psql -X -v ON_ERROR_STOP=1 -U stockwise_demo -d stockwise_demo` before rebuilding and starting that stack. For native PostgreSQL, apply each file with `psql -X -v ON_ERROR_STOP=1 -d stockwise_dev -f <migration>` and the connection settings for your target.
+
+Migration 003 assigns existing accounts the `admin` role and sets `is_active` to `true`. The optional `name` stays null because legacy accounts only recorded email addresses. New rows default to `staff` and active. The `create-admin` command explicitly assigns `admin`. Reapplying the migration preserves later role, status and name changes. Keep account provisioning limited to Admins until the API enforces the [permission matrix](role-based-access-control.md).
 
 Migration 002 leaves existing sales unkeyed and can be reapplied. Migration 001 fills the snapshot columns using each linked product's values at migration time, including archived products. Earlier names or SKUs that were changed before the migration cannot be recovered from the previous schema. Reapplying the migration preserves snapshots already stored. Future sales capture their labels when the sale is recorded.
 

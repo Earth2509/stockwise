@@ -4,6 +4,11 @@ CREATE TABLE users (
     id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     email text NOT NULL UNIQUE,
     password_hash text NOT NULL CHECK (btrim(password_hash) <> ''),
+    name text CONSTRAINT users_name_valid CHECK (
+        char_length(name) BETWEEN 1 AND 120 AND name = btrim(name) AND name ~ '[^[:space:]]'
+    ),
+    role text NOT NULL DEFAULT 'staff' CONSTRAINT users_role_valid CHECK (role IN ('admin', 'manager', 'staff')),
+    is_active boolean NOT NULL DEFAULT TRUE,
     created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT users_email_normalized CHECK (email = lower(btrim(email)) AND email <> '')
 );
