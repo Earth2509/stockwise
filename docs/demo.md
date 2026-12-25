@@ -91,6 +91,20 @@ Start with a fresh demo and run the dataset verifier before recording any transa
 5. Open the historical sale URL as Staff and expect **Sale not found**. Direct visits to `/users`, `/categories` and `/forecasting` should redirect to Dashboard. Use **Change password** to update the current account and verify the new credentials by signing in again.
 6. Sign in as Admin and disable the test Staff account. A new login fails and an existing session returns to login on its next protected request. Re-enable the account to review its transaction history.
 
+## Portfolio screenshots
+
+The screenshots show a single run with synthetic data and an Admin account. The demo starts with 25 products, five categories and 180 completed days of sales. The dates and forecast values depend on when the database is initialized.
+
+| Screen | What to look for |
+| --- | --- |
+| [Dashboard](screenshots/dashboard.jpg) | Revenue, cost, gross profit and the top five products. The inventory summary flags ten products at or below their thresholds, including five with zero stock. |
+| [Products](screenshots/products.jpg) and [Categories](screenshots/categories.jpg) | The Peripherals filter narrows the catalog to five products. |
+| [Inventory](screenshots/inventory.jpg) | The low-stock filter lists the 1080p Webcam with three units on hand before the sale. |
+| [New sale](screenshots/sales.jpg) and [Sale details](screenshots/sale-detail.jpg) | One webcam and one mechanical keyboard total THB 2,480. The saved transaction shows THB 1,730 in costs and THB 750 in gross profit. |
+| [Movement history](screenshots/movements.jpg) | The sale reduces the webcam balance from three units to two. The ledger records both balances and the sale ID. |
+| [Forecast and reorder recommendation](screenshots/forecasting.jpg) | The seven-day forecast puts the reorder point at six units. With two on hand and a target of nine, the app suggests ordering seven. |
+| [User management](screenshots/user-management.jpg) | An Admin can manage account status and roles for Admin, Manager and Staff. |
+
 ## Demo walkthrough
 
 - Open Dashboard and select the last 30 completed days to see revenue, profit, and top products.
