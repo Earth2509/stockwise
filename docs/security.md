@@ -33,12 +33,18 @@ python -W error::DeprecationWarning -m unittest discover -s tests -v
 
 Run `pip-audit` with the installed ML environment's site-packages directory as its `--path` argument. Use a separate virtual environment for the auditor.
 
-Step 29 local verification passed 59 backend tests, 28 Python tests, frontend lint and build, and a native PostgreSQL/Express/FastAPI forecast integration check. npm audit and pip-audit (OSV) reported no known vulnerabilities in the inspected dependencies. Compose configuration validation passed. Docker Desktop could not start on the development machine, so container startup and the CI run must be verified on the GitHub runner.
+### RBAC regression checks
+
+- [Authorization tests](../server/test/authorization.test.js) exercise all three roles, including direct calls to restricted endpoints, ownership before pagination, dashboard totals and redaction on sale retries.
+- [Account tests](../server/test/users.test.js) cover privilege changes, invalid input, duplicate emails and concurrent attempts to disable or demote the last active Admin. [Password tests](../server/test/password.test.js) check all three roles and concurrent changes.
+- The [HTTP smoke test](../server/test-support/http-compose-smoke.js) runs through the frontend proxy. Demo mode creates accounts and records sales in a disposable database. It verifies role changes with the original token and checks that disabled accounts cannot sign in or use a saved token. For browser checks, follow the [role-based walkthrough](demo.md#role-based-walkthrough).
+
+The local RBAC run passed 84 backend tests and 28 Python tests with PostgreSQL enabled, frontend lint and production build, and the demo HTTP checks using PostgreSQL 18.7, Express, FastAPI and NGINX. Both npm audits and the Python dependency audit with pip-audit and OSV reported no known vulnerabilities. The local run used native services. GitHub Actions runs the Compose checks on pull requests and pushes to main.
 
 ## Deployment boundaries
 
-StockWise is a local development application. Keep `.env` private and generate unique database credentials and a strong JWT secret. A browser sign-out clears the local session. The API rejects tokens for inactive or deleted accounts and uses the current role for active accounts. The login rate limiter uses in-memory state for one API instance. In the local Docker stack, NGINX clears client-supplied forwarding headers, so throttling applies to the direct proxy connection.
+StockWise is a local development application. Keep `.env` private and generate unique database credentials and a strong JWT secret. A browser sign-out clears the local session. The API rejects tokens for inactive or deleted accounts and uses the current role for active accounts. Password changes leave existing tokens valid until their original expiry. A disabled account cannot use its token while inactive. Re-enabling the account allows any unexpired token to work again. Rate limits use in-memory state for one API instance. In the local Docker stack, NGINX clears client-supplied forwarding headers, so throttling applies to the direct proxy connection.
 
-Use HTTPS before exposing an API over a network. Keep PostgreSQL, Adminer, and the internal ML service private. Repeat dependency audits regularly because advisory data changes.
+Use HTTPS before exposing an API over a network. Keep PostgreSQL, Adminer, and the internal ML service private. FastAPI trusts the backend and does not check StockWise user roles directly. Expose forecasting to users through the protected Express endpoints. Repeat dependency audits regularly because advisory data changes.
 
 References: [OWASP REST Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html), [Express security best practices](https://expressjs.com/en/advanced/best-practice-security/).

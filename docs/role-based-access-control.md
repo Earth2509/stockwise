@@ -28,11 +28,22 @@ All paths are relative to `/api`. A dash means access is denied. Public endpoint
 
 All roles can sign out by clearing the client session. Product deletion archives the product. Staff can record a sale that deducts stock through the sales transaction.
 
+## Web access
+
+The sidebar and dashboard show links for the signed-in role. The app checks the role returned by `GET /api/auth/me` at sign-in and when restoring a session. Direct visits to a restricted page redirect to Dashboard. The API checks permissions independently for every request.
+
+- **Admin** can manage accounts at `/users`.
+- **Admin and Manager** can use `/categories` and `/forecasting`, change products and issue stock.
+- **Staff** can browse products, filter by category, receive stock and review stock movements. **My sales** and the dashboard show only their own sales.
+- **All roles** can change their own password at `/change-password`.
+
+The app signs out on HTTP 401 and refreshes the profile on HTTP 403 from a restricted operation. An incorrect current password displays a form error. After an external role change, reload the page to refresh the navigation. [Try the demo](demo.md#role-based-walkthrough)
+
 ## Authorization rules
 
 - The API reads the current role and status on every protected request. It rejects missing or inactive accounts with HTTP 401 and denies operations outside the role with HTTP 403. Role changes apply to existing tokens on the next request.
-- Filter Staff sales by `sales.created_by` before pagination and aggregation. Exclude unassigned demo and imported sales. Return HTTP 404 for a sale outside the user's scope.
-- Omit `unitCost`, `totalCost`, `cost` and `grossProfit` from Staff responses, including sale creation, idempotent retries and dashboard summaries.
+- The API filters Staff sales by `sales.created_by` before pagination and aggregation. Unassigned demo and imported sales are excluded. A sale outside the user’s scope returns HTTP 404. Stock movement history is shared across roles and includes movement quantities, notes and reference IDs.
+- Staff responses omit `unitCost`, `totalCost`, `cost` and `grossProfit`, including on sale creation, idempotent retries and dashboard summaries. A retry uses the current role even if the original sale was recorded under a different role.
 - Account writes lock active Admin rows in ID order and recheck the acting Admin inside the transaction. Disabling or demoting the last active Admin returns HTTP 409. Disabled accounts keep their historical records.
 
 ## Account management

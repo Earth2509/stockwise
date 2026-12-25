@@ -185,6 +185,8 @@ For the isolated demo stack, pipe the same files in order to `docker compose -p 
 
 Migration 003 assigns existing accounts the `admin` role and sets `is_active` to `true`. The optional `name` stays null because legacy accounts only recorded email addresses. New rows default to `staff` and active. The `create-admin` command explicitly assigns `admin`. Reapplying the migration preserves later role, status and name changes. The backend requires these columns to enforce the [permission matrix](role-based-access-control.md).
 
+After upgrading, check the account counts with `SELECT role, is_active, count(*) FROM users GROUP BY role, is_active;`. On the first upgrade from the Admin-only schema, all existing users should appear under `admin` and `true`. If the database has no accounts, run `create-admin` once before signing in. The migration preserves user IDs and leaves historical sales and movements linked to their original actors.
+
 Migration 002 leaves existing sales unkeyed and can be reapplied. Migration 001 fills the snapshot columns using each linked product's values at migration time, including archived products. Earlier names or SKUs that were changed before the migration cannot be recovered from the previous schema. Reapplying the migration preserves snapshots already stored. Future sales capture their labels when the sale is recorded.
 
 ## Demo data

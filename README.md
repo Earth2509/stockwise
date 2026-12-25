@@ -1,6 +1,6 @@
 # StockWise
 
-StockWise is a single-warehouse inventory app with seven-day demand forecasts and reorder recommendations. An Admin can manage the catalog, track stock movements, record sales, and review revenue and inventory in one dashboard.
+StockWise is a single-warehouse inventory app with seven-day demand forecasts and reorder recommendations. Admin, Manager and Staff accounts have different access to the catalog, stock movements, sales and dashboard.
 
 - Search products by name or SKU and sort the catalog by name, SKU, price, or date added. Filter stock by availability and review its movement history.
 - Record sales in a PostgreSQL transaction that checks and deducts stock. Sale history preserves the labels and prices recorded at the time of sale. Retrying a keyed sale returns the original result.
@@ -29,7 +29,7 @@ docker compose exec backend npm run create-admin -- admin@example.com
 Enter and confirm an Admin password in the terminal. Open the app and sign in with the email and password from that command. Reuse the existing Admin and database password on later starts. [Open StockWise](http://127.0.0.1:5173/)
 
 - **Docker setup** covers configuration, startup checks, Adminer, port conflicts, and stopping the stack. [Docker setup guide](docs/docker.md)
-- **Portfolio demo** uses a separate database with 25 products and 180 completed Bangkok business dates of synthetic sales. [Start the isolated demo](docs/demo.md#run-the-full-stack-demo-in-docker)
+- **Portfolio demo** uses a separate database with 25 products and 180 completed Bangkok business dates of synthetic sales. [Start the isolated demo](docs/demo.md#run-the-full-stack-demo-in-docker) · [Try all three roles](docs/demo.md#role-based-walkthrough)
 - **Existing volumes** need the database migrations before using the updated backend. [Upgrade an existing database](docs/database.md#upgrade-existing-databases)
 
 ### Native local development
@@ -99,6 +99,8 @@ Send `Authorization: Bearer <token>` on every catalog request. Get a token from 
 | `GET`, `PATCH` | `/api/products/:id` | `200` with `{ product }` |
 | `DELETE` | `/api/products/:id` | `204` after deactivating the product |
 
+Staff can read categories and products for filtering and sales. Product responses for Staff omit `unitCost`. Catalog changes require Admin or Manager access.
+
 For category creation and updates, send a JSON object with a `name` of up to 120 characters. Names are trimmed and compared case-sensitively.
 
 For product creation, send `categoryId`, `sku` (up to 64 characters), `name` (up to 160), `unitPrice`, `unitCost`, and `leadTimeDays`. Optional fields are `description` (up to 2,000 characters or `null`) and `lowStockThreshold` (defaults to zero). Send `PATCH` with the fields to change. Prices and costs accept nonnegative numbers or decimal strings with up to ten integer digits and two fractional digits. The API returns money as decimal strings, such as `"1490.90"`, to preserve precision. Lead time and threshold are nonnegative integers.
@@ -152,7 +154,9 @@ To record a sale, send one to 100 items containing a positive integer `productId
 
 The server generates the sale number, uses the database time for the sale, and records the authenticated user. It locks the requested products in ascending ID order and captures their names, SKUs, unit prices, and costs from the locked rows. A single transaction creates the sale header, deducts stock, saves the sale items, and records their `SALE` movements. If any step fails, the transaction rolls back all writes.
 
-Sale summaries include `saleNumber`, `soldAt`, `createdBy`, `itemCount` (distinct product lines), `totalAmount`, `totalCost`, and `grossProfit`. Money is returned as exact decimal strings in THB, including negative gross profit when costs exceed revenue. Sale detail returns item quantities, line totals, and the stored `sku`, `name`, `unitPrice`, and `unitCost` for each line. Catalog edits and deactivation leave these details intact. Apply the [sales migrations](docs/database.md#upgrade-existing-databases) before starting the updated backend with an existing database.
+Staff see only their own sales. The API omits `totalCost`, `grossProfit` and item `unitCost` for Staff on reads, creation and retries. Admins and Managers can also see historical demo sales without an assigned user.
+
+Full sale summaries include `saleNumber`, `soldAt`, `createdBy`, `itemCount` (distinct product lines), `totalAmount`, `totalCost`, and `grossProfit`. Money is returned as exact decimal strings in THB, including negative gross profit when costs exceed revenue. Sale detail returns item quantities, line totals, and the stored `sku`, `name`, `unitPrice`, and `unitCost` for each line. Catalog edits and deactivation leave these details intact. Apply the [sales migrations](docs/database.md#upgrade-existing-databases) before starting the updated backend with an existing database.
 
 Clients can send an optional `Idempotency-Key` header on `POST /api/sales`. Use 1–128 ASCII letters, digits, underscores, or hyphens. Use a fresh key for each new sale and reuse it for retries of that sale, including after a timeout. A matching retry returns the original `201` response and `Location`, including when requests arrive concurrently. The server compares the combined quantities per product, so line order and repeated lines do not change the request identity. Reusing a successful key with different products or quantities returns `409`. Keys belong to a user and are committed only for successful sales. Requests without a key are processed separately. The Sales page saves the original request in the tab session and offers **Retry previous sale** when it cannot confirm the outcome.
 
@@ -164,7 +168,7 @@ Send `Authorization: Bearer <token>` with `GET /api/dashboard` to retrieve a das
 
 The optional `startDate` and `endDate` parameters use `YYYY-MM-DD`. Supply both dates for an inclusive range of up to 366 calendar days. With both omitted, the API uses the last seven calendar days including today. All business dates use `Asia/Bangkok`. An invalid date range returns `400` and missing or invalid credentials return `401`.
 
-The demo sales can be viewed with this request after obtaining an Admin token.
+The regular seed includes sales for the following date range. Use an Admin or Manager token to view them. For the rolling demo dataset, select the latest 30 completed business dates.
 
 ```sh
 curl -H "Authorization: Bearer <token>" "http://127.0.0.1:4000/api/dashboard?startDate=2026-11-01&endDate=2026-11-06"
@@ -178,7 +182,7 @@ curl -H "Authorization: Bearer <token>" "http://127.0.0.1:4000/api/dashboard?sta
 | `topProducts` | Up to five products with `productId`, `sku`, `name`, `unitsSold`, and `revenue`, ranked by units sold, then revenue and product ID. |
 | `lowStockProducts` | Up to ten active products with `productId`, `sku`, `name`, `quantityOnHand`, and `lowStockThreshold`, ordered by balance and product ID. |
 
-Sales metrics and top products use the selected period and the recorded sale-item prices and costs. Revenue and cost are quantity-weighted, and gross profit is revenue minus cost. Previously sold products remain in historical sales metrics after deactivation. Monetary amounts in THB and aggregate units sold are exact decimal strings.
+Staff responses omit `cost` and `grossProfit` from the summary and daily rows. Sales metrics and top products use the selected period and the recorded sale-item prices and costs. Revenue and cost are quantity-weighted, and gross profit is revenue minus cost. Previously sold products remain in historical sales metrics after deactivation. Monetary amounts in THB and aggregate units sold are exact decimal strings.
 
 Inventory metrics show current active products regardless of the selected sales period. The low-stock count includes products whose recorded balance is at or below their threshold, including products with zero balance. Products without an inventory record are included in the active product count but have no recorded stock balance. Counts cover all eligible products, while the low-stock preview is limited to ten. Use `GET /api/inventory?lowStock=true` for the paginated list.
 
