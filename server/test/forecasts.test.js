@@ -87,6 +87,21 @@ test('forecast generation persists seven dates atomically and GET returns the la
   assert.deepEqual(latest.body, second.body);
 });
 
+test('a Manager can generate a forecast and retrieve its saved predictions', async () => {
+  const email = 'forecast-manager@example.test';
+  await fixture.pool.query(
+    `INSERT INTO users (email, password_hash, role)
+     SELECT $1, password_hash, 'manager' FROM users WHERE email = $2`, [email, fixture.email],
+  );
+  const { body: { token } } = await fixture.api.post('/api/auth/login')
+    .send({ email, password: fixture.password }).expect(200);
+  const { body } = await fixture.api.post('/api/forecasts/4').set('Authorization', `Bearer ${token}`).expect(201);
+  assert.equal(body.forecast.predictions.length, 7);
+  assert.equal(await rowCount(4), 7);
+  const latest = await fixture.api.get('/api/forecasts/4').set('Authorization', `Bearer ${token}`).expect(200);
+  assert.deepEqual(latest.body, body);
+});
+
 test('upstream errors and invalid forecast results leave previous forecasts intact', async () => {
   for (const [mode, status] of [
     ['unavailable', 503], ['insufficient', 422], ['wrong-date', 502],

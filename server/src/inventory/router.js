@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { requireAdmin } from '../auth/router.js';
+import { authenticate } from '../auth/router.js';
+import { requireManagement } from '../auth/authorization.js';
 import { pool } from '../db/pool.js';
 import { integerMax, isNonnegativeInteger, isText, parseId, parseListQuery, parsePagination } from '../validation.js';
 
@@ -22,7 +23,7 @@ const inventorySortColumns = {
 
 export const inventoryRouter = Router();
 
-inventoryRouter.use(requireAdmin);
+inventoryRouter.use(authenticate);
 
 inventoryRouter.param('productId', (request, response, next, value) => {
   const id = parseId(value);
@@ -121,7 +122,7 @@ function moveStock(movementType) {
        )
        SELECT inserted_movement.*
        FROM active_inventory LEFT JOIN inserted_movement ON true`,
-      [request.productId, delta, movementType, quantity, request.admin.id, note, integerMax],
+      [request.productId, delta, movementType, quantity, request.user.id, note, integerMax],
     );
     if (!movement) return response.status(404).json({ error: 'Inventory not found' });
     if (movement.id === null) {
@@ -132,4 +133,4 @@ function moveStock(movementType) {
 }
 
 inventoryRouter.post('/:productId/stock-in', moveStock('IN'));
-inventoryRouter.post('/:productId/stock-out', moveStock('OUT'));
+inventoryRouter.post('/:productId/stock-out', requireManagement, moveStock('OUT'));

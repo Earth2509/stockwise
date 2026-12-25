@@ -1,6 +1,6 @@
 # StockWise role-based access control
 
-The approved design uses three fixed roles. The database stores the role and account status. API enforcement is planned for Step 31.2 and account management for Step 31.3. Until enforcement is in place, provision only administrators with `create-admin` because the current API grants administrator access to every authenticated account.
+The API enforces three fixed roles using the current account role and status in PostgreSQL. Apply migration 003 to existing databases before starting this version. Use `create-admin` for the initial administrator. Account management is planned for Step 31.3.
 
 ## Permission matrix
 
@@ -20,7 +20,7 @@ All paths are relative to `/api`. A dash means access is denied. Public endpoint
 | `POST /inventory/:productId/stock-out` | Issue | Issue | — |
 | `POST /sales` | Record | Record | Record without cost or profit fields |
 | `GET /sales`, `GET /sales/:id` | All sales | All sales | Own sales without costs or profits |
-| `GET /dashboard` | Full | Full | Stock summary and own sales |
+| `GET /dashboard` | Full | Full | Stock summary and own sales, including daily totals and top products |
 | `GET /forecasts/:productId`, `GET /forecasts/:productId/history`, `POST /forecasts/:productId` | Read and generate | Read and generate | — |
 | `GET /reorder-recommendations/:productId` | Read | Read | — |
 | `GET /users`, `GET /users/:id`, `POST /users`, `PATCH /users/:id` | Manage | — | — |
@@ -30,7 +30,7 @@ The password and user management endpoints are planned additions. All roles can 
 
 ## Authorization rules
 
-- Load the current role and status from the database for each protected request. Reject missing or inactive accounts with HTTP 401 and deny operations outside the role with HTTP 403.
+- The API reads the current role and status on every protected request. It rejects missing or inactive accounts with HTTP 401 and denies operations outside the role with HTTP 403. Role changes apply to existing tokens on the next request.
 - Filter Staff sales by `sales.created_by` before pagination and aggregation. Exclude unassigned demo and imported sales. Return HTTP 404 for a sale outside the user's scope.
 - Omit `unitCost`, `totalCost`, `cost` and `grossProfit` from Staff responses, including sale creation, idempotent retries and dashboard summaries.
-- Restrict account administration to Admins. Check for the last active Admin within a transaction that serializes concurrent role and status changes. Keep historical records linked to the original user IDs.
+- For the planned account management endpoints, restrict account administration to Admins. Check for the last active Admin within a transaction that serializes concurrent role and status changes. Keep historical records linked to the original user IDs.

@@ -75,13 +75,17 @@ npm --prefix server run create-admin -- admin@example.com
 | Endpoint | Request | Successful response |
 | --- | --- | --- |
 | `POST /api/auth/login` | JSON with `email` and `password` | `200` with `token`, `tokenType`, and `expiresIn` in seconds |
-| `GET /api/auth/me` | `Authorization: Bearer <token>` | `200` with the admin's `id` and `email` under `user` |
+| `GET /api/auth/me` | `Authorization: Bearer <token>` | `200` with `id`, `email`, and the current `role` under `user` |
 
-Tokens expire after one hour. A login rate limit permits 10 requests per client IP in a 15-minute window and then returns `429`. Invalid credentials or tokens return `401`. When `JWT_SECRET` is missing or too short, authentication returns `503` while the health and database readiness endpoints stay available.
+### API access by role
+
+The API checks account status and role on each protected request. Admin and Manager can manage the catalog, issue stock and access planning tools. Staff can receive stock, record sales and review their own sales. The API omits costs and gross profit for Staff. The current web interface targets Admins. [API permissions by role](docs/role-based-access-control.md)
+
+Tokens expire after one hour. A login rate limit permits 10 requests per client IP in a 15-minute window and then returns `429`. Invalid credentials, inactive accounts or invalid tokens return `401`. A blocked action returns `403`. Staff requests for sales outside their account return `404`. When `JWT_SECRET` is missing or too short, authentication returns `503` while the health and database readiness endpoints stay available.
 
 ## Product and category API
 
-Send `Authorization: Bearer <token>` on every catalog request. Get a token from the Admin login endpoint.
+Send `Authorization: Bearer <token>` on every catalog request. Get a token from the login endpoint.
 
 | Method | Endpoint | Result |
 | --- | --- | --- |
@@ -122,7 +126,7 @@ Stock in and stock out accept a positive integer `quantity` and an optional `not
 {"quantity":5,"note":"Opening stock"}
 ```
 
-Each movement records the Admin, direction, quantity, timestamp, and balance before and after the change. Updating the balance and inserting the movement run as one atomic database statement. The API returns `400` for invalid input, `401` for missing or invalid credentials, `404` when the requested inventory or product is unavailable, and `409` when the change would take the balance outside the supported range of 0 through 2,147,483,647.
+Each movement records the user, direction, quantity, timestamp, and balance before and after the change. Updating the balance and inserting the movement run as one atomic database statement. The API returns `400` for invalid input, `401` for missing or invalid credentials, `404` when the requested inventory or product is unavailable, and `409` when the change would take the balance outside the supported range of 0 through 2,147,483,647.
 
 ## Sales API
 
@@ -145,17 +149,17 @@ To record a sale, send one to 100 items containing a positive integer `productId
 }
 ```
 
-The server generates the sale number, uses the database time for the sale, and records the authenticated Admin. It locks the requested products in ascending ID order and captures their names, SKUs, unit prices, and costs from the locked rows. A single transaction creates the sale header, deducts stock, saves the sale items, and records their `SALE` movements. If any step fails, the transaction rolls back all writes.
+The server generates the sale number, uses the database time for the sale, and records the authenticated user. It locks the requested products in ascending ID order and captures their names, SKUs, unit prices, and costs from the locked rows. A single transaction creates the sale header, deducts stock, saves the sale items, and records their `SALE` movements. If any step fails, the transaction rolls back all writes.
 
 Sale summaries include `saleNumber`, `soldAt`, `createdBy`, `itemCount` (distinct product lines), `totalAmount`, `totalCost`, and `grossProfit`. Money is returned as exact decimal strings in THB, including negative gross profit when costs exceed revenue. Sale detail returns item quantities, line totals, and the stored `sku`, `name`, `unitPrice`, and `unitCost` for each line. Catalog edits and deactivation leave these details intact. Apply the [sales migrations](docs/database.md#upgrade-existing-databases) before starting the updated backend with an existing database.
 
-Clients can send an optional `Idempotency-Key` header on `POST /api/sales`. Use 1–128 ASCII letters, digits, underscores, or hyphens. Use a fresh key for each new sale and reuse it for retries of that sale, including after a timeout. A matching retry returns the original `201` response and `Location`, including when requests arrive concurrently. The server compares the combined quantities per product, so line order and repeated lines do not change the request identity. Reusing a successful key with different products or quantities returns `409`. Keys belong to an Admin and are committed only for successful sales. Requests without a key are processed separately. The Sales page saves the original request in the tab session and offers **Retry previous sale** when it cannot confirm the outcome.
+Clients can send an optional `Idempotency-Key` header on `POST /api/sales`. Use 1–128 ASCII letters, digits, underscores, or hyphens. Use a fresh key for each new sale and reuse it for retries of that sale, including after a timeout. A matching retry returns the original `201` response and `Location`, including when requests arrive concurrently. The server compares the combined quantities per product, so line order and repeated lines do not change the request identity. Reusing a successful key with different products or quantities returns `409`. Keys belong to a user and are committed only for successful sales. Requests without a key are processed separately. The Sales page saves the original request in the tab session and offers **Retry previous sale** when it cannot confirm the outcome.
 
 Sale lists support `limit` from 1 to 100 (default 50) and `offset` starting at 0. The API returns `400` for invalid requests, `401` for missing or invalid credentials, `404` for an unknown sale, `422` for an unknown or inactive product, and `409` for insufficient stock or missing inventory. Product-related conflicts include the affected `productId`.
 
 ## Dashboard API
 
-Send `Authorization: Bearer <token>` with `GET /api/dashboard` to retrieve a complete dashboard snapshot.
+Send `Authorization: Bearer <token>` with `GET /api/dashboard` to retrieve a dashboard snapshot. Staff see inventory and their own sales, including daily totals and top products. Admin and Manager see all sales.
 
 The optional `startDate` and `endDate` parameters use `YYYY-MM-DD`. Supply both dates for an inclusive range of up to 366 calendar days. With both omitted, the API uses the last seven calendar days including today. All business dates use `Asia/Bangkok`. An invalid date range returns `400` and missing or invalid credentials return `401`.
 
@@ -215,7 +219,7 @@ docker compose up -d --build --wait postgres ml-service
 
 The service listens on port 8000 by default. If the host port changes, update both `ML_SERVICE_HOST_PORT` and `ML_SERVICE_URL` in the local `.env`. The Express API calls FastAPI using this URL; the browser only needs the Express API.
 
-Send an Admin bearer token for both endpoints.
+Send an Admin or Manager bearer token for both endpoints.
 
 | Method | Endpoint | Result |
 | --- | --- | --- |

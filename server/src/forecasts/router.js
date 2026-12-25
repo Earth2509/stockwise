@@ -1,10 +1,11 @@
 import { Router } from 'express';
-import { requireAdmin } from '../auth/router.js';
+import { authenticate } from '../auth/router.js';
+import { requireManagement } from '../auth/authorization.js';
 import { parseId } from '../validation.js';
 import { ForecastError, generateForecast, getDemandHistory, getLatestForecast } from './service.js';
 
 export const forecastsRouter = Router();
-forecastsRouter.use(requireAdmin);
+forecastsRouter.use(authenticate, requireManagement);
 
 forecastsRouter.post('/:productId', async (request, response) => {
   const productId = parseId(request.params.productId);

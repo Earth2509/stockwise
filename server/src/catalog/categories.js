@@ -1,12 +1,13 @@
 import { Router } from 'express';
-import { requireAdmin } from '../auth/router.js';
+import { authenticate } from '../auth/router.js';
+import { requireManagement } from '../auth/authorization.js';
 import { pool } from '../db/pool.js';
 import { isText, parseId } from '../validation.js';
 
 const categoryColumns = 'id, name, created_at AS "createdAt"';
 export const categoriesRouter = Router();
 
-categoriesRouter.use(requireAdmin);
+categoriesRouter.use(authenticate);
 
 categoriesRouter.param('id', (request, response, next, value) => {
   const id = parseId(value);
@@ -41,7 +42,7 @@ categoriesRouter.get('/:id', async (request, response) => {
   return response.json({ category });
 });
 
-categoriesRouter.post('/', validateName, async (request, response) => {
+categoriesRouter.post('/', requireManagement, validateName, async (request, response) => {
   const { rows: [category] } = await pool.query(
     `INSERT INTO categories (name) VALUES ($1) RETURNING ${categoryColumns}`,
     [request.categoryName],
@@ -49,7 +50,7 @@ categoriesRouter.post('/', validateName, async (request, response) => {
   return response.location(`/api/categories/${category.id}`).status(201).json({ category });
 });
 
-categoriesRouter.patch('/:id', validateName, async (request, response) => {
+categoriesRouter.patch('/:id', requireManagement, validateName, async (request, response) => {
   const { rows: [category] } = await pool.query(
     `UPDATE categories SET name = $1 WHERE id = $2 RETURNING ${categoryColumns}`,
     [request.categoryName, request.categoryId],
@@ -58,7 +59,7 @@ categoriesRouter.patch('/:id', validateName, async (request, response) => {
   return response.json({ category });
 });
 
-categoriesRouter.delete('/:id', async (request, response) => {
+categoriesRouter.delete('/:id', requireManagement, async (request, response) => {
   const result = await pool.query('DELETE FROM categories WHERE id = $1', [request.categoryId]);
   if (result.rowCount === 0) return response.status(404).json({ error: 'Category not found' });
   return response.status(204).end();

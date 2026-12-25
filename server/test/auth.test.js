@@ -49,7 +49,7 @@ test('login normalizes email, issues a bounded signed JWT, and returns only safe
   assert.equal(decoded.sub, subject);
   assert.equal(decoded.exp - decoded.iat, 3600);
   const result = await profile(body.token).expect(200);
-  assert.deepEqual(result.body, { user: { id: Number(subject), email: fixture.email } });
+  assert.deepEqual(result.body, { user: { id: Number(subject), email: fixture.email, role: 'admin' } });
 });
 
 test('unknown accounts and wrong passwords return the same generic error, including SQL-like email input', async () => {

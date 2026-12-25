@@ -1,8 +1,13 @@
 import { pool } from '../db/pool.js';
+import { salesOwnerId } from '../auth/authorization.js';
 
 const businessTimeZone = 'Asia/Bangkok';
 
-export async function getDashboard(startDate, endDate) {
+function staffTotals({ saleCount, unitsSold, revenue }) {
+  return { saleCount, unitsSold, revenue };
+}
+
+export async function getDashboard(startDate, endDate, user) {
   // A single statement gives all dashboard sections the same database snapshot.
   const { rows: [row] } = await pool.query(
     `WITH period AS (
@@ -13,6 +18,7 @@ export async function getDashboard(startDate, endDate) {
        FROM sales AS s CROSS JOIN period AS p
        WHERE s.sold_at >= (p.start_date::timestamp AT TIME ZONE $3::text)
          AND s.sold_at < ((p.end_date + 1)::timestamp AT TIME ZONE $3::text)
+         AND ($4::integer IS NULL OR s.created_by = $4)
      ), daily_totals AS (
        SELECT s.sale_date, count(DISTINCT s.id)::integer AS sale_count,
               coalesce(sum(i.quantity::numeric), 0) AS units_sold,
@@ -89,13 +95,19 @@ export async function getDashboard(startDate, endDate) {
              ) ORDER BY quantity_on_hand, product_id), '[]'::jsonb)
              FROM low_stock) AS "lowStockProducts"
      FROM period AS p`,
-    [startDate, endDate, businessTimeZone],
+    [startDate, endDate, businessTimeZone, salesOwnerId(user)],
   );
+
+  const staff = user.role === 'staff';
+  const salesSummary = staff ? staffTotals(row.salesSummary) : row.salesSummary;
+  const dailySales = staff
+    ? row.dailySales.map((day) => ({ date: day.date, ...staffTotals(day) }))
+    : row.dailySales;
 
   return {
     period: { startDate: row.startDate, endDate: row.endDate, timeZone: businessTimeZone },
-    summary: { ...row.salesSummary, ...row.inventorySummary },
-    dailySales: row.dailySales,
+    summary: { ...salesSummary, ...row.inventorySummary },
+    dailySales,
     topProducts: row.topProducts,
     lowStockProducts: row.lowStockProducts,
   };

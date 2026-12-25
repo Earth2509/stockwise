@@ -130,7 +130,7 @@ RETURNING quantity_on_hand + $2 AS balance_before,
 
 `$1` is the product ID and `$2` is the quantity to deduct. In PostgreSQL's Read Committed isolation level, a concurrent updater waits on the same row and rechecks the quantity predicate after the first transaction commits. When five units are available and two sales each request four, one update succeeds and the other returns zero rows. [PostgreSQL transaction isolation](https://www.postgresql.org/docs/18/transaction-iso.html#XACT-READ-COMMITTED)
 
-For a keyed sale, the API takes a PostgreSQL transaction-level advisory lock scoped to the Admin and key before reading sales or locking inventory. The sale header stores the full key, and the saved product IDs and quantities identify the original request. A matching retry returns the original details. The unique index on the full key and Admin also enforces the invariant at the database level. Rollback releases the lock and discards the header, leaving the key available for another attempt.
+For a keyed sale, the API takes a PostgreSQL transaction-level advisory lock scoped to the user and key before reading sales or locking inventory. The sale header stores the full key, and the saved product IDs and quantities identify the original request. A matching retry returns the original details. The unique index on the full key and user also enforces the invariant at the database level. Rollback releases the lock and discards the header, leaving the key available for another attempt.
 
 ## Dashboard aggregation
 
@@ -183,7 +183,7 @@ docker compose up -d --build --wait
 
 For the isolated demo stack, pipe the same files in order to `docker compose -p stockwise-demo --env-file .env.demo -f docker-compose.demo.yml exec -T demo-postgres psql -X -v ON_ERROR_STOP=1 -U stockwise_demo -d stockwise_demo` before rebuilding and starting that stack. For native PostgreSQL, apply each file with `psql -X -v ON_ERROR_STOP=1 -d stockwise_dev -f <migration>` and the connection settings for your target.
 
-Migration 003 assigns existing accounts the `admin` role and sets `is_active` to `true`. The optional `name` stays null because legacy accounts only recorded email addresses. New rows default to `staff` and active. The `create-admin` command explicitly assigns `admin`. Reapplying the migration preserves later role, status and name changes. Keep account provisioning limited to Admins until the API enforces the [permission matrix](role-based-access-control.md).
+Migration 003 assigns existing accounts the `admin` role and sets `is_active` to `true`. The optional `name` stays null because legacy accounts only recorded email addresses. New rows default to `staff` and active. The `create-admin` command explicitly assigns `admin`. Reapplying the migration preserves later role, status and name changes. The backend requires these columns to enforce the [permission matrix](role-based-access-control.md).
 
 Migration 002 leaves existing sales unkeyed and can be reapplied. Migration 001 fills the snapshot columns using each linked product's values at migration time, including archived products. Earlier names or SKUs that were changed before the migration cannot be recovered from the previous schema. Reapplying the migration preserves snapshots already stored. Future sales capture their labels when the sale is recorded.
 
