@@ -82,6 +82,7 @@ The browser requests `/api` through NGINX on the frontend origin. Inside the Com
 | Symptom | What to check |
 | --- | --- |
 | Docker reports it cannot connect to the daemon | Start Docker and confirm that `docker version` shows a server. |
+| Python installation fails with `WinError 206` | Use a shorter checkout path such as `C:\dev\stockwise`, or create the virtual environment in a short path outside the repository. Run the install command with that environment's Python executable. |
 | Compose reports that no configuration file was provided | Change to the checkout directory that contains `docker-compose.yml`. |
 | Startup reports a port bind error | Stop the process using that host port or set a free port in `.env`. Run `docker compose up -d --wait` again and use the new URL. |
 | Adminer cannot resolve the database host | Check `docker compose ps` and use `postgres` in the standard project or `demo-postgres` in the demo. |
@@ -104,7 +105,7 @@ npm --prefix server run create-admin -- admin@example.com
 
 Create the Admin only if you need a new account. In Windows PowerShell, use `npm.cmd` if the npm wrapper is blocked.
 
-Create the ML virtual environment and launch FastAPI in one terminal. Choose the commands for your shell.
+Create the ML virtual environment and launch FastAPI in one terminal. Choose the commands for your shell. On Windows, if `py -3.12` reports no installed Python, use the full path to your Python 3.12 executable. For example, run `& "C:\Python312\python.exe" -m venv ml-service/.venv` if Python is installed there.
 
 ```sh
 # Bash

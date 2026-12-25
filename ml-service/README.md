@@ -6,7 +6,7 @@ The forecasting pipeline reads recorded sales from PostgreSQL, prepares daily de
 
 Start the local PostgreSQL database and configure the repository root `.env` using the existing PostgreSQL settings. The extraction uses a read-only database connection.
 
-From the repository root in Windows PowerShell:
+From the repository root in Windows PowerShell, use the Python 3.12 launcher. If the launcher cannot find Python, replace `py -3.12` with the full path to the Python 3.12 executable, for example `& "C:\Python312\python.exe"`.
 
 ```powershell
 py -3.12 -m venv ml-service/.venv
@@ -107,7 +107,7 @@ The response contains the same product ID and run date, a model name, nullable M
 
 The service reads up to 180 completed days from PostgreSQL. For products eligible for comparison, model selection uses validation scores and reports held-out test scores. Products with at least seven days but insufficient comparison history use Moving Average and return null metrics. Products with fewer than seven days return 422. The model predicts the run date recursively to bridge the unfinished business day, then returns the next seven dates.
 
-The ML service reads history using a read-only database connection. Express authenticates the Admin, validates the service response, and saves the seven predictions together. The ML service is bound to the host loopback interface by Compose.
+The ML service reads history using a read-only database connection. Express authorizes Admin and Manager accounts, validates the service response, and saves the seven predictions together. The ML service is bound to the host loopback interface by Compose.
 
 ## Tests
 
