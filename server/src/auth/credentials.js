@@ -12,3 +12,7 @@ export function normalizeEmail(value) {
 export function isBcryptPassword(value) {
   return typeof value === 'string' && value.length > 0 && Buffer.byteLength(value, 'utf8') <= 72;
 }
+
+export function isNewPassword(value) {
+  return isBcryptPassword(value) && [...value].length >= 15 && Boolean(value.trim());
+}

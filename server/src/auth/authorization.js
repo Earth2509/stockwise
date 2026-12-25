@@ -6,6 +6,7 @@ export function authorize(...roles) {
   };
 }
 
+export const requireAdmin = authorize('admin');
 export const requireManagement = authorize('admin', 'manager');
 
 // A null owner allows all sales. Staff queries must filter before pagination or aggregation.

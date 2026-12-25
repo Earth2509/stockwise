@@ -5,7 +5,7 @@ import { rateLimit } from 'express-rate-limit';
 import { config } from '../config.js';
 import { pool } from '../db/pool.js';
 import { parseId } from '../validation.js';
-import { isBcryptPassword, normalizeEmail } from './credentials.js';
+import { bcryptCost, isBcryptPassword, isNewPassword, normalizeEmail } from './credentials.js';
 
 const algorithm = 'HS256';
 const issuer = 'stockwise';
@@ -59,6 +59,15 @@ const loginLimit = rateLimit({
   message: { error: 'Too many login attempts. Try again later.' },
 });
 
+const passwordLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  keyGenerator: (request) => String(request.user.id),
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: 'Too many password change attempts. Try again later.' },
+});
+
 export const authRouter = Router();
 
 authRouter.post('/login', loginLimit, async (request, response) => {
@@ -101,4 +110,32 @@ authRouter.post('/login', loginLimit, async (request, response) => {
 
 authRouter.get('/me', authenticate, (request, response) => {
   response.json({ user: request.user });
+});
+
+authRouter.patch('/password', authenticate, passwordLimit, async (request, response) => {
+  const body = request.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length !== 2 ||
+      !isBcryptPassword(body.currentPassword) || !isNewPassword(body.newPassword)) {
+    return response.status(400).json({ error: 'Supply the current password and a valid new password' });
+  }
+
+  const { rows: [user] } = await pool.query(
+    'SELECT password_hash FROM users WHERE id = $1 AND is_active', [request.user.id],
+  );
+  if (!user) return unauthorized(response);
+  if (!await bcrypt.compare(body.currentPassword, user.password_hash)) {
+    return response.status(403).json({ error: 'Incorrect current password' });
+  }
+  if (body.currentPassword === body.newPassword) {
+    return response.status(400).json({ error: 'The new password must differ from the current password' });
+  }
+
+  // A concurrent change must not overwrite a password verified against an older hash.
+  const hash = await bcrypt.hash(body.newPassword, bcryptCost);
+  const result = await pool.query(
+    'UPDATE users SET password_hash = $1 WHERE id = $2 AND password_hash = $3 AND is_active',
+    [hash, request.user.id, user.password_hash],
+  );
+  if (!result.rowCount) return response.status(409).json({ error: 'Account changed. Try again.' });
+  return response.status(204).end();
 });

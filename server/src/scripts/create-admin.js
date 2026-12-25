@@ -1,6 +1,6 @@
 import passwordPrompt from '@inquirer/password';
 import bcrypt from 'bcrypt';
-import { bcryptCost, isBcryptPassword, normalizeEmail } from '../auth/credentials.js';
+import { bcryptCost, isNewPassword, normalizeEmail } from '../auth/credentials.js';
 import { pool } from '../db/pool.js';
 
 try {
@@ -16,7 +16,7 @@ try {
     if (password !== confirmation) throw new Error('Passwords do not match.');
   }
 
-  if (!isBcryptPassword(password) || [...password].length < 15 || !password.trim()) {
+  if (!isNewPassword(password)) {
     throw new Error('Choose a password with at least 15 characters and at most 72 UTF-8 bytes.');
   }
 
@@ -27,7 +27,7 @@ try {
     [email, hash],
   );
 
-  if (result.rowCount === 0) throw new Error('An admin with that email already exists.');
+  if (result.rowCount === 0) throw new Error('An account with that email already exists.');
   console.log('Admin account created.');
 } catch (error) {
   console.error(error.code ? `Could not create the admin (database error ${error.code}).` : error.message);

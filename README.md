@@ -76,10 +76,11 @@ npm --prefix server run create-admin -- admin@example.com
 | --- | --- | --- |
 | `POST /api/auth/login` | JSON with `email` and `password` | `200` with `token`, `tokenType`, and `expiresIn` in seconds |
 | `GET /api/auth/me` | `Authorization: Bearer <token>` | `200` with `id`, `email`, and the current `role` under `user` |
+| `PATCH /api/auth/password` | Bearer token and JSON with `currentPassword` and `newPassword` | `204` with an empty body |
 
 ### API access by role
 
-The API checks account status and role on each protected request. Admin and Manager can manage the catalog, issue stock and access planning tools. Staff can receive stock, record sales and review their own sales. The API omits costs and gross profit for Staff. The current web interface targets Admins. [API permissions by role](docs/role-based-access-control.md)
+The API checks account status and role on each protected request. Admin and Manager can manage the catalog, issue stock and access planning tools. Staff can receive stock, record sales and review their own sales. The API omits costs and gross profit for Staff. Admin accounts can create and manage users through `/api/users`. The current web interface targets Admins. [Permissions and account management API](docs/role-based-access-control.md)
 
 Tokens expire after one hour. A login rate limit permits 10 requests per client IP in a 15-minute window and then returns `429`. Invalid credentials, inactive accounts or invalid tokens return `401`. A blocked action returns `403`. Staff requests for sales outside their account return `404`. When `JWT_SECRET` is missing or too short, authentication returns `503` while the health and database readiness endpoints stay available.
 
