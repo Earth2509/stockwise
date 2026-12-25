@@ -5,8 +5,8 @@ export type SaleSummary = {
   createdBy: number | null
   itemCount: number
   totalAmount: string
-  totalCost: string
-  grossProfit: string
+  totalCost?: string
+  grossProfit?: string
 }
 
 export type SaleItem = {
@@ -15,7 +15,7 @@ export type SaleItem = {
   name: string
   quantity: number
   unitPrice: string
-  unitCost: string
+  unitCost?: string
   lineTotal: string
 }
 

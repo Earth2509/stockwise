@@ -1,7 +1,7 @@
 import { Plus, RefreshCw } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router'
-import { useAuth } from '../auth/context'
+import { useAuth, useCurrentUser } from '../auth/context'
 import { CatalogHeading, ErrorNotice, ListError, ListLoading, primaryButton, secondaryButton } from '../catalog/CatalogControls'
 import { formatMovementDate, formatQuantity } from '../inventory/format'
 import { InventoryPagination, inventoryPageSize } from '../inventory/InventoryPagination'
@@ -22,6 +22,7 @@ export function SalesPage() {
 }
 
 function SalesWorkspace({ scope }: { scope: string }) {
+  const canViewProfit = useCurrentUser().role !== 'staff'
   const request = useAuthenticatedApi()
   const recovery = useRecordSale(scope)
   const [offset, setOffset] = useState(0)
@@ -57,7 +58,7 @@ function SalesWorkspace({ scope }: { scope: string }) {
 
   return (
     <>
-      <CatalogHeading title="Sales" description="Record sales and review transaction history.">
+      <CatalogHeading title="Sales" description={canViewProfit ? 'Record sales and review transaction history.' : 'Record sales and review your own transactions.'}>
         <button type="button" className={primaryButton} disabled={creating || pending !== null || legacyPending} onClick={() => { setRecorded(null); recovery.clearError(); setCreating(true) }}>
           <Plus size={18} aria-hidden="true" /> New sale
         </button>
@@ -92,7 +93,7 @@ function SalesWorkspace({ scope }: { scope: string }) {
 
       <section aria-label="Sales history" className="rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4 sm:p-5">
-          <h2 className="text-lg font-semibold text-slate-900">Sales history</h2>
+          <h2 className="text-lg font-semibold text-slate-900">{canViewProfit ? 'Sales history' : 'My sales'}</h2>
           <button type="button" disabled={creating} onClick={refreshHistory} className={secondaryButton}><RefreshCw size={16} aria-hidden="true" /> Refresh</button>
         </div>
         {history.result.status === 'loading' && <div className="m-4"><ListLoading label="sales" /></div>}
@@ -107,7 +108,9 @@ function SalesWorkspace({ scope }: { scope: string }) {
                       <th scope="col" className="px-3 py-3 sm:px-5">Sale / date (Bangkok)</th>
                       <th scope="col" className="hidden px-4 py-3 text-right sm:table-cell">Products</th>
                       <th scope="col" className="hidden px-4 py-3 text-right md:table-cell">Total (THB)</th>
-                      <th scope="col" className="hidden px-4 py-3 text-right xl:table-cell">Gross profit (THB)</th>
+                      {canViewProfit && (
+                        <th scope="col" className="hidden px-4 py-3 text-right xl:table-cell">Gross profit (THB)</th>
+                      )}
                       <th scope="col" className="px-3 py-3 text-right sm:px-5">Details</th>
                     </tr>
                   </thead>
@@ -122,7 +125,9 @@ function SalesWorkspace({ scope }: { scope: string }) {
                         </td>
                         <td className="hidden px-4 py-4 text-right text-slate-700 sm:table-cell">{formatQuantity(sale.itemCount)}</td>
                         <td className="hidden px-4 py-4 text-right font-semibold text-slate-900 tabular-nums md:table-cell">{formatMoney(sale.totalAmount)}</td>
-                        <td className="hidden px-4 py-4 text-right text-slate-700 tabular-nums xl:table-cell">{formatMoney(sale.grossProfit)}</td>
+                        {canViewProfit && sale.grossProfit !== undefined && (
+                          <td className="hidden px-4 py-4 text-right text-slate-700 tabular-nums xl:table-cell">{formatMoney(sale.grossProfit)}</td>
+                        )}
                         <td className="px-3 py-4 text-right sm:px-5"><Link to={`/sales/${sale.id}`} aria-label={`View sale ${sale.saleNumber}`} className={secondaryButton}>View</Link></td>
                       </tr>
                     ))}

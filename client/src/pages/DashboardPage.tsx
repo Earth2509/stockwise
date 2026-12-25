@@ -6,7 +6,8 @@ import { CatalogHeading, ErrorNotice, ListError, ListLoading, fieldClass, labelC
 import { InventoryOverview, SalesSummary } from '../dashboard/DashboardOverview'
 import { formatDashboardDate, validateDateRange } from '../dashboard/dates'
 import type { Dashboard, DateRange } from '../dashboard/types'
-import { workspaceSections } from '../layouts/sections'
+import { useCurrentUser } from '../auth/context'
+import { sectionsFor } from '../layouts/sections'
 import { useAuthenticatedApi } from '../lib/useAuthenticatedApi'
 import { useApiQuery } from '../lib/useApiQuery'
 
@@ -14,6 +15,7 @@ const emptyRange: DateRange = { startDate: '', endDate: '' }
 const DashboardCharts = lazy(() => import('../dashboard/DashboardCharts'))
 
 export function DashboardPage() {
+  const { role } = useCurrentUser()
   const request = useAuthenticatedApi()
   const [appliedRange, setAppliedRange] = useState<DateRange | null>(null)
   const [draft, setDraft] = useState<DateRange | null>(null)
@@ -50,7 +52,7 @@ export function DashboardPage() {
 
   return (
     <>
-      <CatalogHeading title="Dashboard" description="Track sales performance and current stock across your warehouse.">
+      <CatalogHeading title="Dashboard" description={role === 'staff' ? 'Review your sales and current warehouse stock.' : 'Track sales performance and current stock across your warehouse.'}>
         <button type="button" onClick={query.reload} className={secondaryButton} disabled={query.result.status === 'loading'}>
           <RefreshCw size={16} aria-hidden="true" /> Refresh data
         </button>
@@ -84,9 +86,9 @@ export function DashboardPage() {
       {dashboard && (
         <div className="space-y-5">
           <p role="status" className="text-sm font-medium text-slate-600">Sales period: {formatDashboardDate(dashboard.period.startDate)} – {formatDashboardDate(dashboard.period.endDate)}</p>
-          <SalesSummary summary={dashboard.summary} />
+          <SalesSummary summary={dashboard.summary} showFinancials={role !== 'staff'} />
           <Suspense fallback={<ListLoading label="sales charts" />}>
-            <DashboardCharts dashboard={dashboard} />
+            <DashboardCharts dashboard={dashboard} showFinancials={role !== 'staff'} />
           </Suspense>
           <InventoryOverview summary={dashboard.summary} products={dashboard.lowStockProducts} />
         </div>
@@ -94,8 +96,8 @@ export function DashboardPage() {
 
       <section aria-labelledby="workspace-title" className="mt-9">
         <h2 id="workspace-title" className="text-lg font-semibold tracking-tight text-slate-900">Workspace</h2>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
-          {workspaceSections.map(({ path, label, description, icon: Icon }) => (
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-3">
+          {sectionsFor(role).map(({ path, label, description, icon: Icon }) => (
             <Link
               key={path}
               to={path}

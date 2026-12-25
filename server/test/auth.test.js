@@ -49,7 +49,7 @@ test('login normalizes email, issues a bounded signed JWT, and returns only safe
   assert.equal(decoded.sub, subject);
   assert.equal(decoded.exp - decoded.iat, 3600);
   const result = await profile(body.token).expect(200);
-  assert.deepEqual(result.body, { user: { id: Number(subject), email: fixture.email } });
+  assert.deepEqual(result.body, { user: { id: Number(subject), email: fixture.email, role: 'admin' } });
 });
 
 test('unknown accounts and wrong passwords return the same generic error, including SQL-like email input', async () => {
@@ -113,7 +113,7 @@ test('missing, malformed, tampered, unsigned, expired, future and incompatible J
 
 test('a deleted Admin and unavailable JWT configuration cannot authorize requests', async () => {
   const { rows: [admin] } = await fixture.pool.query(
-    'INSERT INTO users(email,password_hash) SELECT $1,password_hash FROM users WHERE id=$2 RETURNING id',
+    `INSERT INTO users (email, password_hash, role) SELECT $1, password_hash, 'admin' FROM users WHERE id = $2 RETURNING id`,
     ['deleted-test@example.com', Number(subject)],
   );
   const token = sign({}, { subject: String(admin.id) });

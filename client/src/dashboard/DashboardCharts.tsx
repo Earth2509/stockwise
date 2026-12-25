@@ -15,26 +15,31 @@ const axisStyle = { fill: '#64748b', fontSize: 11 }
 const emptyClass = 'flex min-h-48 items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-600'
 const tooltipClass = 'max-w-64 rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-800 shadow-lg'
 
+function formatAmount(value?: string) {
+  return value === undefined ? '—' : formatMoney(value)
+}
+
 function formatMoneyTick(value: number) {
   return Math.abs(value) < 1 ? fractionalNumber.format(value) : compactNumber.format(value)
 }
 
-function SalesTrend({ dailySales, saleCount, unitsSold }: {
+function SalesTrend({ dailySales, saleCount, unitsSold, showFinancials }: {
+  showFinancials: boolean
   dailySales: DailySales[]
   saleCount: number
   unitsSold: string
 }) {
+  const series = showFinancials ? salesSeries : salesSeries.slice(0, 1)
   const chartData = dailySales.map((day) => ({
     date: day.date,
     revenue: Number(day.revenue),
-    cost: Number(day.cost),
-    grossProfit: Number(day.grossProfit),
+    ...(showFinancials && { cost: Number(day.cost), grossProfit: Number(day.grossProfit) }),
   }))
 
   return (
     <section aria-labelledby="sales-trend-title" className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
       <h2 id="sales-trend-title" className="text-lg font-semibold text-slate-900">Daily sales</h2>
-      <p className="mt-1 text-sm text-slate-600">Revenue, cost and gross profit by business date.</p>
+      <p className="mt-1 text-sm text-slate-600">{showFinancials ? 'Revenue, cost and gross profit by business date.' : 'Your sales revenue by business date.'}</p>
       <dl className="mt-5 grid grid-cols-2 gap-3">
         <div className="min-w-0 rounded-lg bg-slate-50 p-3 sm:p-4">
           <dt className="text-xs font-medium text-slate-600">Transactions</dt>
@@ -51,7 +56,7 @@ function SalesTrend({ dailySales, saleCount, unitsSold }: {
         <>
           <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-700">
             <span className="font-semibold text-slate-600">THB</span>
-            {salesSeries.map(({ key, label, color, dash }) => (
+            {series.map(({ key, label, color, dash }) => (
               <span key={key} className="inline-flex items-center gap-1.5">
                 <span style={{ borderColor: color, borderTopStyle: dash ? 'dashed' : 'solid' }} className="w-4 border-t-2" aria-hidden="true" />{label}
               </span>
@@ -69,14 +74,14 @@ function SalesTrend({ dailySales, saleCount, unitsSold }: {
                   return (
                     <div className={tooltipClass}>
                       <p className="mb-2 font-semibold">{formatDashboardDate(day.date)}</p>
-                      {salesSeries.map(({ key, label: name, color }) => (
-                        <p key={key} className="mt-1 flex justify-between gap-4" style={{ color }}><span>{name}</span><span className="font-semibold tabular-nums">{formatMoney(day[key])}</span></p>
+                      {series.map(({ key, label: name, color }) => (
+                        <p key={key} className="mt-1 flex justify-between gap-4" style={{ color }}><span>{name}</span><span className="font-semibold tabular-nums">{formatAmount(day[key])}</span></p>
                       ))}
                       <p className="mt-2 border-t border-slate-200 pt-2 text-slate-600">Transactions: {formatQuantity(day.saleCount)} · Units: {formatQuantity(BigInt(day.unitsSold))}</p>
                     </div>
                   )
                 }} />
-                {salesSeries.map(({ key, label, color, dash }) => (
+                {series.map(({ key, label, color, dash }) => (
                   <Line key={key} name={label} dataKey={key} type="linear" stroke={color} strokeWidth={2.5} strokeDasharray={dash} dot={dailySales.length <= 14 ? { r: 2.5 } : false} activeDot={{ r: 4 }} isAnimationActive={false} />
                 ))}
               </LineChart>
@@ -94,8 +99,12 @@ function SalesTrend({ dailySales, saleCount, unitsSold }: {
                 <th scope="col" className="p-3 text-right">Sales</th>
                 <th scope="col" className="p-3 text-right">Units</th>
                 <th scope="col" className="whitespace-nowrap p-3 text-right">Revenue (THB)</th>
-                <th scope="col" className="whitespace-nowrap p-3 text-right">Cost (THB)</th>
-                <th scope="col" className="whitespace-nowrap p-3 text-right">Profit (THB)</th>
+                {showFinancials && (
+                  <>
+                    <th scope="col" className="whitespace-nowrap p-3 text-right">Cost (THB)</th>
+                    <th scope="col" className="whitespace-nowrap p-3 text-right">Profit (THB)</th>
+                  </>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -105,8 +114,12 @@ function SalesTrend({ dailySales, saleCount, unitsSold }: {
                   <td className="p-3 text-right tabular-nums">{formatQuantity(day.saleCount)}</td>
                   <td className="p-3 text-right tabular-nums">{formatQuantity(BigInt(day.unitsSold))}</td>
                   <td className="p-3 text-right tabular-nums">{formatMoney(day.revenue)}</td>
-                  <td className="p-3 text-right tabular-nums">{formatMoney(day.cost)}</td>
-                  <td className="p-3 text-right tabular-nums">{formatMoney(day.grossProfit)}</td>
+                  {showFinancials && (
+                    <>
+                      <td className="p-3 text-right tabular-nums">{formatAmount(day.cost)}</td>
+                      <td className="p-3 text-right tabular-nums">{formatAmount(day.grossProfit)}</td>
+                    </>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -175,10 +188,10 @@ function TopProducts({ products }: { products: TopProduct[] }) {
   )
 }
 
-export default function DashboardCharts({ dashboard }: { dashboard: Dashboard }) {
+export default function DashboardCharts({ dashboard, showFinancials }: { dashboard: Dashboard; showFinancials: boolean }) {
   return (
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-      <SalesTrend dailySales={dashboard.dailySales} saleCount={dashboard.summary.saleCount} unitsSold={dashboard.summary.unitsSold} />
+      <SalesTrend showFinancials={showFinancials && dashboard.summary.cost !== undefined && dashboard.summary.grossProfit !== undefined} dailySales={dashboard.dailySales} saleCount={dashboard.summary.saleCount} unitsSold={dashboard.summary.unitsSold} />
       <TopProducts products={dashboard.topProducts} />
     </div>
   )

@@ -80,6 +80,17 @@ npm.cmd --prefix client run dev -- --host 127.0.0.1 --port 5473 --strictPort
 
 Open http://127.0.0.1:5473 and sign in using the demo admin. Use the native alternative only while the containerized frontend and backend are stopped to avoid port conflicts.
 
+## Role-based walkthrough
+
+Start with a fresh demo and run the dataset verifier before recording any transactions. Use separate browser sessions or sign out between accounts. Demo sales have no assigned user, so a newly created Staff account starts with an empty sales history.
+
+1. Sign in as Admin. Open **User management**, select **Add user** and create a Manager and a Staff account with distinct test emails and passwords. Note a historical sale URL from **Sales**. Try to disable the only active Admin and confirm that the app displays the rejection.
+2. Sign in as Manager. Open **Forecasting**, select Mechanical Keyboard and generate a forecast. Check the seven predictions and reorder recommendation. Open the historical sale and check the cost and gross profit. Enter `/users` directly and verify that the app redirects to Dashboard.
+3. Sign in as Staff. Confirm that **Products** has a category filter and no editing controls. In **Inventory**, check the balance for Mechanical Keyboard and confirm that only **Stock in** and **History** are available. Open **Sales** and confirm that **My sales** is empty.
+4. Record a sale of one Mechanical Keyboard. The seeded selling price is THB 1,490. Verify that the stock balance falls by one, the new sale appears in **My sales**, and the dashboard shows only this sale. Check the daily data table and sale details for the absence of cost and profit fields.
+5. Open the historical sale URL as Staff and expect **Sale not found**. Direct visits to `/users`, `/categories` and `/forecasting` should redirect to Dashboard. Use **Change password** to update the current account and verify the new credentials by signing in again.
+6. Sign in as Admin and disable the test Staff account. A new login fails and an existing session returns to login on its next protected request. Re-enable the account to review its transaction history.
+
 ## Demo walkthrough
 
 - Open Dashboard and select the last 30 completed days to see revenue, profit, and top products.
@@ -99,4 +110,4 @@ docker compose -p stockwise-demo --env-file .env.demo -f docker-compose.demo.yml
 
 `database/demo-verify.sql` checks the initial dataset in a read-only transaction. It verifies counts, 180 consecutive completed dates, multiple demand patterns, sale-item movements, nonnegative running balances, ledger reconciliation, and the stock distribution. Run it before performing new sales or inventory changes.
 
-GitHub Actions starts the isolated full-stack demo Compose project, runs the verifier, verifies that the seed rejects a different database and a second run, tests the browser-facing API, and removes the disposable project. The HTTP check covers login, catalog search, manual stock movements, concurrent sale retries, historical sale labels, dashboard totals, demand history, forecasts, and reorder recommendations. The regular seed and backend integration fixtures remain unchanged.
+GitHub Actions starts the isolated full-stack demo Compose project, runs the verifier, verifies that the seed rejects a different database and a second run, tests the browser-facing API, and removes the disposable project. The HTTP check covers login, catalog search, manual stock movements, concurrent sale retries, historical sale labels, dashboard totals, demand history, forecasts, and reorder recommendations. The demo check also creates temporary Manager and Staff accounts, checks sales ownership and financial fields, and tests role changes and disabled accounts. The regular seed and backend integration fixtures remain unchanged.

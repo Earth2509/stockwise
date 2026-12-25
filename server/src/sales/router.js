@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireAdmin } from '../auth/router.js';
+import { authenticate } from '../auth/router.js';
 import { pool } from '../db/pool.js';
 import { integerMax, isNonnegativeInteger, parseId, parsePagination } from '../validation.js';
 import { createSale, getSale, listSales, SaleError } from './service.js';
@@ -34,13 +34,13 @@ function normalizeItems(body) {
 
 export const salesRouter = Router();
 
-salesRouter.use(requireAdmin);
+salesRouter.use(authenticate);
 
 salesRouter.get('/', async (request, response) => {
   const page = parsePagination(request.query);
   if (!page) return response.status(400).json({ error: 'Invalid limit or offset' });
 
-  const sales = await listSales(page);
+  const sales = await listSales(page, request.user);
   return response.json({ sales });
 });
 
@@ -48,7 +48,7 @@ salesRouter.get('/:id', async (request, response) => {
   const saleId = parseId(request.params.id);
   if (saleId === null) return response.status(400).json({ error: 'Invalid sale ID' });
 
-  const sale = await getSale(pool, saleId);
+  const sale = await getSale(pool, saleId, request.user);
   if (!sale) return response.status(404).json({ error: 'Sale not found' });
   return response.json({ sale });
 });
@@ -67,7 +67,7 @@ salesRouter.post('/', async (request, response) => {
   }
 
   try {
-    const sale = await createSale(items, request.admin.id, idempotencyKey);
+    const sale = await createSale(items, request.user, idempotencyKey);
     return response.location(`/api/sales/${sale.id}`).status(201).json({ sale });
   } catch (error) {
     if (error instanceof SaleError) {

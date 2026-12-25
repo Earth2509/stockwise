@@ -1,10 +1,11 @@
 import { Router } from 'express';
-import { requireAdmin } from '../auth/router.js';
+import { authenticate } from '../auth/router.js';
+import { requireManagement } from '../auth/authorization.js';
 import { parseId } from '../validation.js';
 import { getReorderRecommendation } from './service.js';
 
 export const reorderRouter = Router();
-reorderRouter.use(requireAdmin);
+reorderRouter.use(authenticate, requireManagement);
 
 reorderRouter.get('/:productId', async (request, response) => {
   const productId = parseId(request.params.productId);

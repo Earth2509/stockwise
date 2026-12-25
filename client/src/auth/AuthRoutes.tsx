@@ -1,5 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router'
-import { useAuth } from './context'
+import { useAuth, useCurrentUser } from './context'
+import { canAccessSection, workspaceSections } from '../layouts/sections'
+import type { WorkspaceSection } from '../layouts/sections'
 
 function SessionStatus() {
   const { state, retry, logout } = useAuth()
@@ -54,6 +56,13 @@ export function RequireAuth() {
     return <Navigate to="/login" replace state={{ from: pathname + search + hash }} />
   }
   if (state.status !== 'authenticated') return <SessionStatus />
+  return <Outlet />
+}
+
+export function RequireSection({ path }: { path: WorkspaceSection['path'] }) {
+  const { role } = useCurrentUser()
+  const section = workspaceSections.find((entry) => entry.path === path)
+  if (!section || !canAccessSection(section, role)) return <Navigate to="/" replace />
   return <Outlet />
 }
 

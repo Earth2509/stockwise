@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 const mode = process.env.STOCKWISE_HTTP_SMOKE_MODE;
 const fixture = mode === 'demo'
@@ -55,26 +55,32 @@ const missingApi = await response(frontend, '/api/missing-smoke-test', 404);
 assert.deepEqual(await missingApi.json(), { error: 'Not Found' });
 await response(frontend, '/api/products', 401);
 
-const login = await response(frontend, '/api/auth/login', 200, {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json', Origin: frontend.origin },
-  body: JSON.stringify({ email, password }),
-});
-assert.equal(login.headers.get('cache-control'), 'no-store');
-assert.equal(login.headers.get('access-control-allow-origin'), frontend.origin);
-const { token } = await login.json();
-assert.ok(typeof token === 'string' && token.split('.').length === 3);
-
-async function admin(path, status = 200, options = {}) {
-  const result = await response(frontend, path, status, {
-    ...options,
-    headers: { Authorization: 'Bearer ' + token, ...options.headers },
+async function signIn(email, password) {
+  const login = await response(frontend, '/api/auth/login', 200, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: frontend.origin },
+    body: JSON.stringify({ email, password }),
   });
-  if (status !== 204) return result.json();
+  assert.equal(login.headers.get('cache-control'), 'no-store');
+  assert.equal(login.headers.get('access-control-allow-origin'), frontend.origin);
+  const { token } = await login.json();
+  assert.ok(typeof token === 'string' && token.split('.').length === 3);
+
+  return async (path, status = 200, options = {}) => {
+    const result = await response(frontend, path, status, {
+      ...options,
+      headers: { Authorization: 'Bearer ' + token, ...options.headers },
+    });
+    assert.equal(result.headers.get('cache-control'), 'no-store', path);
+    if (status !== 204) return result.json();
+  };
 }
+
+const admin = await signIn(email, password);
 
 const { user } = await admin('/api/auth/me');
 assert.equal(user.email, email);
+assert.equal(user.role, 'admin');
 const { products } = await admin('/api/products?limit=50');
 const { categories } = await admin('/api/categories');
 assert.equal(products.length, fixture.products);
@@ -172,4 +178,74 @@ if (mode === 'demo') {
   assert.equal(recommendation.status, 'available');
   assert.equal(recommendation.quantityOnHand, inventory.quantityOnHand);
   console.log('Demo demand history, saved forecast, and reorder recommendation passed.');
+  await verifyDemoRoles(demandProduct, forecastPath);
+}
+
+async function verifyDemoRoles(demandProduct, forecastPath) {
+  async function createAccount(role) {
+    const email = `${role}-${runId}@example.test`;
+    const password = randomBytes(24).toString('hex');
+    const { user } = await admin('/api/users', 201, json('POST', { email, password, role }));
+    assert.equal(user.role, role);
+    assert.equal(user.isActive, true);
+    assert.deepEqual(Object.keys(user).sort(), ['createdAt', 'email', 'id', 'isActive', 'name', 'role']);
+    const api = await signIn(email, password);
+    assert.equal((await api('/api/auth/me')).user.role, role);
+    return { api, user, password };
+  }
+
+  const manager = await createAccount('manager');
+  const staff = await createAccount('staff');
+  const staffPath = `/api/users/${staff.user.id}`;
+  const productPath = `/api/products/${demandProduct.id}`;
+  const inventoryPath = `/api/inventory/${demandProduct.id}`;
+  const reorderPath = `/api/reorder-recommendations/${demandProduct.id}`;
+  const assertRestricted = (body) => assert.doesNotMatch(JSON.stringify(body), /"(cost|unitCost|totalCost|grossProfit)":/);
+
+  await manager.api('/api/users', 403);
+  await manager.api(staffPath + '/role', 403, json('PATCH', { role: 'admin' }));
+  await staff.api(staffPath, 403);
+  await staff.api(productPath, 403, json('PATCH', { unitCost: '1.00' }));
+  await staff.api(inventoryPath + '/stock-out', 403, json('POST', { quantity: 1 }));
+  await staff.api(forecastPath, 403, { method: 'POST' });
+  await staff.api(forecastPath + '/history', 403);
+  await staff.api(reorderPath, 403);
+  assert.equal((await manager.api(productPath)).product.unitCost, demandProduct.unitCost);
+  assert.equal((await manager.api(forecastPath)).forecast.predictions.length, 7);
+  assert.equal((await manager.api(reorderPath)).recommendation.status, 'available');
+  assertRestricted(await staff.api(productPath));
+  assertRestricted(await staff.api('/api/products'));
+  assert.deepEqual((await staff.api('/api/sales')).sales, []);
+  await staff.api('/api/sales/' + sale.id, 404);
+  await staff.api('/api/sales/1', 404);
+
+  const { movement } = await staff.api(inventoryPath + '/stock-in', 201, json('POST', { quantity: 1 }));
+  const options = json('POST', { items: [{ productId: demandProduct.id, quantity: 1 }] }, saleHeaders);
+  const recorded = await staff.api('/api/sales', 201, options);
+  assert.equal(recorded.sale.createdBy, staff.user.id);
+  assertRestricted(recorded);
+  assert.deepEqual(await staff.api('/api/sales', 201, options), recorded);
+  assert.deepEqual(await staff.api('/api/sales/' + recorded.sale.id), recorded);
+  assert.equal((await staff.api(inventoryPath)).inventory.quantityOnHand, movement.balanceAfter - 1);
+  const history = await staff.api('/api/sales');
+  assert.deepEqual(history.sales.map(({ id }) => id), [recorded.sale.id]);
+  assertRestricted(history);
+  const dashboard = await staff.api('/api/dashboard');
+  assert.equal(dashboard.summary.saleCount, 1);
+  assert.equal(dashboard.summary.revenue, recorded.sale.totalAmount);
+  assertRestricted(dashboard);
+  assert.ok((await manager.api('/api/sales/' + recorded.sale.id)).sale.grossProfit);
+
+  await admin(`/api/users/${user.id}/status`, 409, json('PATCH', { isActive: false }));
+  await admin(`/api/users/${user.id}/role`, 409, json('PATCH', { role: 'staff' }));
+  await admin(`/api/users/${manager.user.id}/role`, 200, json('PATCH', { role: 'staff' }));
+  await manager.api(forecastPath, 403);
+  assertRestricted(await manager.api(productPath));
+  await manager.api('/api/sales/' + recorded.sale.id, 404);
+  await admin(staffPath + '/status', 200, json('PATCH', { isActive: false }));
+  await staff.api('/api/auth/me', 401);
+  await response(frontend, '/api/auth/login', 401, json('POST', {
+    email: staff.user.email, password: staff.password,
+  }));
+  console.log('Demo RBAC passed for Admin, Manager and Staff, including scoped sales, retries and account changes.');
 }

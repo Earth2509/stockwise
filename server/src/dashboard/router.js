@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireAdmin } from '../auth/router.js';
+import { authenticate } from '../auth/router.js';
 import { getDashboard } from './service.js';
 
 const millisecondsPerDay = 86_400_000;
@@ -18,7 +18,7 @@ function dateValue(value) {
 
 export const dashboardRouter = Router();
 
-dashboardRouter.use(requireAdmin);
+dashboardRouter.use(authenticate);
 
 dashboardRouter.get('/', async (request, response) => {
   const { startDate, endDate } = request.query;
@@ -34,6 +34,6 @@ dashboardRouter.get('/', async (request, response) => {
     }
   }
 
-  const dashboard = await getDashboard(startDate ?? null, endDate ?? null);
+  const dashboard = await getDashboard(startDate ?? null, endDate ?? null, request.user);
   return response.json(dashboard);
 });

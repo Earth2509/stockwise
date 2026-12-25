@@ -5,15 +5,19 @@ import { formatQuantity } from '../inventory/format'
 import { formatMoney, toCents } from '../sales/money'
 import type { DashboardSummary, LowStockProduct } from './types'
 
-export function SalesSummary({ summary }: { summary: DashboardSummary }) {
+export function SalesSummary({ summary, showFinancials }: { summary: DashboardSummary; showFinancials: boolean }) {
   const metrics = [
     { label: 'Revenue', amount: summary.revenue, icon: Wallet, highlighted: true },
-    { label: 'Cost', amount: summary.cost, icon: Banknote, highlighted: false },
-    { label: 'Gross profit', amount: summary.grossProfit, icon: TrendingUp, highlighted: false },
   ]
+  if (showFinancials && summary.cost !== undefined && summary.grossProfit !== undefined) {
+    metrics.push(
+      { label: 'Cost', amount: summary.cost, icon: Banknote, highlighted: false },
+      { label: 'Gross profit', amount: summary.grossProfit, icon: TrendingUp, highlighted: false },
+    )
+  }
 
   return (
-    <section aria-label="Sales summary" className="grid gap-4 sm:grid-cols-3">
+    <section aria-label="Sales summary" className={metrics.length === 1 ? 'grid' : 'grid gap-4 sm:grid-cols-3'}>
       {metrics.map(({ label, amount, icon: Icon, highlighted }) => (
         <div key={label} className={`min-w-0 rounded-xl border p-4 shadow-sm sm:p-5 ${highlighted ? 'border-stockwise-800 bg-stockwise-950 text-white' : 'border-slate-200 bg-white text-slate-900'}`}>
           <div className="flex items-center justify-between gap-3">

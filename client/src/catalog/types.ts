@@ -15,7 +15,8 @@ export type ProductFields = {
   leadTimeDays: number
 }
 
-export type Product = ProductFields & {
+export type Product = Omit<ProductFields, 'unitCost'> & {
+  unitCost?: string
   id: number
   createdAt: string
   updatedAt: string

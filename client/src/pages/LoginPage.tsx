@@ -67,7 +67,7 @@ export function LoginPage() {
           </div>
         </div>
         <div className="my-auto hidden max-w-md lg:block">
-          <h2 className="text-4xl leading-tight font-bold tracking-tight">Warehouse administration</h2>
+          <h2 className="text-4xl leading-tight font-bold tracking-tight">Warehouse operations</h2>
           <p className="mt-4 text-base leading-relaxed text-emerald-100/75">
             Access products, stock movements, sales, and inventory insights in one workspace.
           </p>
@@ -80,13 +80,13 @@ export function LoginPage() {
         <section className="mx-auto my-auto w-full max-w-md py-10 lg:py-14" aria-labelledby="login-title">
           <div className="mb-7">
             <h1 id="login-title" className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">Sign in</h1>
-            <p className="mt-2 text-sm leading-relaxed text-slate-600 sm:text-base">Use your Admin account to access StockWise.</p>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600 sm:text-base">Use your StockWise account to access your workspace.</p>
           </div>
           <form method="post" onSubmit={handleSubmit} className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7" aria-busy={submitting}>
             {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
             <div>
               <label htmlFor="email" className="mb-2 block text-sm font-semibold text-slate-800">Email address</label>
-              <input id="email" name="email" type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} disabled={submitting} placeholder="admin@example.com" className={inputClass} />
+              <input id="email" name="email" type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} disabled={submitting} placeholder="you@example.com" className={inputClass} />
             </div>
             <div>
               <label htmlFor="password" className="mb-2 block text-sm font-semibold text-slate-800">Password</label>

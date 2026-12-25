@@ -41,7 +41,7 @@ export async function createTestApi() {
         const sql = await readFile(new URL(`../../database/${file}`, import.meta.url), 'utf8');
         await client.query(sql);
       }
-      await client.query('INSERT INTO users (email, password_hash) VALUES ($1, $2)', [
+      await client.query(`INSERT INTO users (email, password_hash, role) VALUES ($1, $2, 'admin')`, [
         email, await bcrypt.hash(password, 4),
       ]);
     } catch (error) {

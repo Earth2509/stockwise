@@ -1,13 +1,20 @@
 import { Router } from 'express';
-import { requireAdmin } from '../auth/router.js';
+import { authenticate } from '../auth/router.js';
+import { requireManagement } from '../auth/authorization.js';
 import { pool } from '../db/pool.js';
 import { isNonnegativeInteger, isText, parseId, parseListQuery } from '../validation.js';
 
-const productColumns = `
+const publicProductColumns = `
   id, category_id AS "categoryId", sku, name, description,
-  unit_price AS "unitPrice", unit_cost AS "unitCost",
+  unit_price AS "unitPrice",
   low_stock_threshold AS "lowStockThreshold", lead_time_days AS "leadTimeDays",
   created_at AS "createdAt", updated_at AS "updatedAt"`;
+
+const productColumns = `${publicProductColumns}, unit_cost AS "unitCost"`;
+
+function readColumns(user) {
+  return user.role === 'staff' ? publicProductColumns : productColumns;
+}
 
 const productSortColumns = {
   id: 'id',
@@ -66,7 +73,7 @@ function validateProduct(request, response, next) {
 
 export const productsRouter = Router();
 
-productsRouter.use(requireAdmin);
+productsRouter.use(authenticate);
 
 productsRouter.param('id', (request, response, next, value) => {
   const id = parseId(value);
@@ -85,7 +92,7 @@ productsRouter.get('/', async (request, response) => {
 
   // Sort columns come from the allowlist, and the search term stays a parameter.
   const { rows: products } = await pool.query(
-    `SELECT ${productColumns}
+    `SELECT ${readColumns(request.user)}
      FROM products
      WHERE deleted_at IS NULL AND ($1::integer IS NULL OR category_id = $1)
        AND ($4::text IS NULL OR strpos(lower(name), lower($4)) > 0 OR strpos(lower(sku), lower($4)) > 0)
@@ -98,14 +105,14 @@ productsRouter.get('/', async (request, response) => {
 
 productsRouter.get('/:id', async (request, response) => {
   const { rows: [product] } = await pool.query(
-    `SELECT ${productColumns} FROM products WHERE id = $1 AND deleted_at IS NULL`,
+    `SELECT ${readColumns(request.user)} FROM products WHERE id = $1 AND deleted_at IS NULL`,
     [request.productId],
   );
   if (!product) return response.status(404).json({ error: 'Product not found' });
   return response.json({ product });
 });
 
-productsRouter.post('/', validateProduct, async (request, response) => {
+productsRouter.post('/', requireManagement, validateProduct, async (request, response) => {
   const {
     categoryId, sku, name, description = null, unitPrice, unitCost, lowStockThreshold = 0, leadTimeDays,
   } = request.productFields;
@@ -128,7 +135,7 @@ productsRouter.post('/', validateProduct, async (request, response) => {
   return response.location(`/api/products/${product.id}`).status(201).json({ product });
 });
 
-productsRouter.patch('/:id', validateProduct, async (request, response) => {
+productsRouter.patch('/:id', requireManagement, validateProduct, async (request, response) => {
   const entries = Object.entries(request.productFields);
   const updates = entries.map(([field], index) => {
     const [column] = fields[field];
@@ -149,7 +156,7 @@ productsRouter.patch('/:id', validateProduct, async (request, response) => {
   return response.json({ product });
 });
 
-productsRouter.delete('/:id', async (request, response) => {
+productsRouter.delete('/:id', requireManagement, async (request, response) => {
   const result = await pool.query(
     `UPDATE products SET deleted_at = statement_timestamp(), updated_at = statement_timestamp()
      WHERE id = $1 AND deleted_at IS NULL`,
