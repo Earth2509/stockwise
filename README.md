@@ -1,12 +1,48 @@
 # StockWise
 
-StockWise is a single-warehouse inventory app with seven-day demand forecasts and reorder recommendations. Admin, Manager and Staff accounts have different access to the catalog, stock movements, sales and dashboard.
+StockWise helps a single warehouse track stock, record sales and decide when to replenish each product. It forecasts daily demand for the next seven days and recommends an order quantity based on current stock and supplier lead time.
 
-- Search products by name or SKU and sort the catalog by name, SKU, price, or date added. Filter stock by availability and review its movement history.
-- Record sales in a PostgreSQL transaction that checks and deducts stock. Sale history preserves the labels and prices recorded at the time of sale. Retrying a keyed sale returns the original result.
-- Generate seven-day forecasts from daily sales, compare model errors with MAE and RMSE, and use forecasts and lead times to calculate reorder recommendations.
+[Quick start](#getting-started) · [Portfolio demo](docs/demo.md) · [Architecture](#architecture) · [Forecast results](#forecast-results) · [CI and testing](#automated-testing-and-security) · [Limitations](#known-limitations) · [API reference](#api-reference)
 
-The frontend uses React, TypeScript, Tailwind CSS, and Recharts. Express handles authentication and business transactions in PostgreSQL. A FastAPI service uses Pandas and Scikit-learn to prepare demand and run the forecast models.
+## Key features
+
+- **Inventory** — Search by SKU or name, filter by stock level and trace each balance change through the movement history.
+- **Sales** — Lock products in a consistent order and check stock inside a PostgreSQL transaction. A failed sale rolls back every line. Retrying a sale with the same idempotency key avoids a second stock deduction.
+- **Access control** — Admins manage accounts. Managers manage the catalog, issue stock and plan replenishment. Staff can receive stock and record sales. Staff see only their own sales and the API omits costs and profits. [Permission matrix](docs/role-based-access-control.md#permission-matrix)
+- **Planning** — Compare recent sales with a seven-day forecast. The reorder point combines lead-time demand with two days of safety stock. The recommended quantity covers the lead time and a seven-day review period. [Calculation policy](#calculation-policy)
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser[React client] -->|/api| Proxy[NGINX or Vite]
+    Proxy --> API[Express]
+    API -->|Transactions and queries| DB[(PostgreSQL)]
+    API -->|Forecast request| ML[FastAPI]
+    ML -->|Read sales history| DB
+```
+
+Express checks the account's current role and status on every protected request. For a forecast, it validates the FastAPI response and saves all seven predictions in one transaction. The reorder endpoint combines the saved forecast with the current inventory balance and lead time. [Database schema and ERD](docs/database.md#entity-relationship-diagram)
+
+| Layer | Technology |
+| --- | --- |
+| Web | React, TypeScript, Vite, Tailwind CSS, Recharts |
+| API | Node.js 24, Express, JWT, bcrypt, node-postgres |
+| Data | PostgreSQL 18, SQL migrations, Adminer |
+| Forecasting | Python 3.12, FastAPI, Pandas, Scikit-learn |
+| Delivery and testing | Docker Compose, NGINX, GitHub Actions, Supertest, Python unittest |
+
+## Forecast results
+
+The [synthetic experiment](docs/forecasting.md#reproducible-synthetic-results) uses five products with 180 days each. The pipeline selects a model per product using a seven-day validation window, then evaluates the next seven days. Each forecast uses only information available at its cutoff. The table pools 35 test predictions per model. Errors are in units sold.
+
+| Model | Test MAE | Test RMSE |
+| --- | ---: | ---: |
+| Moving Average | 1.9611 | 2.6746 |
+| Seasonal Naive | 2.0000 | 2.7464 |
+| Random Forest | **1.3324** | **1.8177** |
+
+Random Forest had the lowest pooled error. Validation selected it for two products, Moving Average for two and Seasonal Naive for one. [Reproduce the comparison](ml-service/README.md#model-comparison)
 
 ## Getting started
 
@@ -15,6 +51,7 @@ Install Git and start Docker with the Compose plugin. The Docker setup runs the 
 ```sh
 git clone https://github.com/Earth2509/stockwise.git
 cd stockwise
+docker version
 docker compose version
 ```
 
@@ -26,7 +63,7 @@ docker compose ps
 docker compose exec backend npm run create-admin -- admin@example.com
 ```
 
-Enter and confirm an Admin password in the terminal. Open the app and sign in with the email and password from that command. Reuse the existing Admin and database password on later starts. [Open StockWise](http://127.0.0.1:5173/)
+Enter and confirm an Admin password of at least 15 characters and at most 72 UTF-8 bytes. Sign in with `admin@example.com` and that password. Open **Products** to check for five seed products. For later starts, keep your `.env` and use `docker compose up -d --wait` with the existing account. [Open StockWise](http://127.0.0.1:5173/)
 
 - **Docker setup** covers configuration, startup checks, Adminer, port conflicts, and stopping the stack. [Docker setup guide](docs/docker.md)
 - **Portfolio demo** uses a separate database with 25 products and 180 completed Bangkok business dates of synthetic sales. [Start the isolated demo](docs/demo.md#run-the-full-stack-demo-in-docker) · [Try all three roles](docs/demo.md#role-based-walkthrough)
@@ -35,6 +72,28 @@ Enter and confirm an Admin password in the terminal. Open the app and sign in wi
 ### Native local development
 
 Use Node.js 24 and npm for the app and Python 3.12 for FastAPI. You can run Vite, Express, and FastAPI locally with PostgreSQL and Adminer in Docker. [Native development setup](docs/docker.md#native-app-development)
+
+## Automated testing and security
+
+[![StockWise CI](https://github.com/Earth2509/stockwise/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Earth2509/stockwise/actions/workflows/ci.yml)
+
+[GitHub Actions](.github/workflows/ci.yml) runs on pull requests and pushes to `main`. Each job uses its own disposable database.
+
+- `verify` checks frontend lint and build, backend and Python tests, HTTP integration, forecast availability during an ML outage and dependency audits.
+- `verify-demo-dataset` validates the seeded data and exercises sales, forecasting and all three roles through the frontend proxy.
+
+[Run the checks locally](docs/security.md#verification) · [Security controls](docs/security.md#implemented-controls)
+
+## Known limitations
+
+- The system supports one warehouse and three fixed roles. Reorder recommendations are advisory. Purchasing happens outside the app.
+- Sales measure fulfilled demand. Stockouts can hide unmet demand, and the synthetic experiment cannot establish accuracy for a real warehouse.
+- Forecasts require at least seven completed days. Short histories use Moving Average without error metrics. For lead times beyond the forecast horizon, the planner extends demand using the seven-day mean.
+- The local deployment uses in-memory rate limits. Existing JWTs remain valid until expiry after a password change. Keep FastAPI and database tools private. [Deployment boundaries](docs/security.md#deployment-boundaries)
+
+## API reference
+
+[Authentication](#admin-authentication) · [Catalog](#product-and-category-api) · [Inventory](#inventory-api) · [Sales](#sales-api) · [Dashboard](#dashboard-api) · [Forecasts](#forecast-api) · [Reorder](#reorder-recommendation-api)
 
 ## Health check
 
@@ -222,9 +281,9 @@ Start the forecast service alongside PostgreSQL using Docker Compose:
 docker compose up -d --build --wait postgres ml-service
 ```
 
-The service listens on port 8000 by default. If the host port changes, update both `ML_SERVICE_HOST_PORT` and `ML_SERVICE_URL` in the local `.env`. The Express API calls FastAPI using this URL; the browser only needs the Express API.
+The service listens on port 8000 by default. If the host port changes, update both `ML_SERVICE_HOST_PORT` and `ML_SERVICE_URL` in the local `.env`. For native development, Express uses `ML_SERVICE_URL`. Within Compose, Express connects to `ml-service:8000` over the internal network. The browser only needs the Express API.
 
-Send an Admin or Manager bearer token for both endpoints.
+Send an Admin or Manager bearer token for all forecast endpoints. Staff requests return HTTP `403`.
 
 | Method | Endpoint | Result |
 | --- | --- | --- |
@@ -236,7 +295,7 @@ The POST accepts an empty body and calculates a new forecast for an active produ
 
 Live forecasts use up to 180 completed Bangkok business dates. The seven saved predictions cover tomorrow through seven days after the run date. A recursive prediction for the unfinished day bridges the gap. If history is too short for model comparison but spans at least seven days, the service uses Moving Average with null MAE and RMSE. The API stores all seven rows atomically and preserves earlier runs.
 
-The API returns `400` for invalid requests, `401` for missing or invalid credentials, `404` for an unknown or inactive product, `422` for insufficient or unsupported demand data, `502` for an invalid service response, and `503` when the forecast service is unavailable. Saved forecasts remain accessible even when the ML service is offline.
+The API returns `400` for invalid requests, `401` for missing or invalid credentials, `403` for Staff, `404` for an unknown or inactive product, `422` for insufficient or unsupported demand data, `502` for an invalid service response, and `503` when the forecast service is unavailable. Saved forecasts remain accessible even when the ML service is offline.
 
 The history endpoint returns `productId`, the current Bangkok `asOfDate`, and up to 14 completed daily `actuals` with `date` and `quantity` as an exact integer string. History starts on the product creation date, fills dates without sales with zero, and excludes the unfinished current business day. Unknown or inactive products return `404`.
 
@@ -244,7 +303,7 @@ See the [forecast service guide](ml-service/README.md#fastapi-forecast-service) 
 
 ## Reorder Recommendation API
 
-Send `Authorization: Bearer <token>` with `GET /api/reorder-recommendations/:productId` to retrieve replenishment guidance for an active product. Generate the product's forecast using the Forecast API first.
+Send an Admin or Manager token in `Authorization: Bearer <token>` with `GET /api/reorder-recommendations/:productId` to retrieve replenishment guidance for an active product. Generate the product's forecast using the Forecast API first.
 
 The API reads the latest forecast, the product's configured lead time, and current inventory in one PostgreSQL snapshot. It uses the Bangkok business date to determine forecast freshness and calculates guidance for the upcoming days. Recommendations are read-only and recalculate when the stock balance or lead time changes.
 
@@ -279,15 +338,7 @@ Forecast demands are decimal strings with three fractional digits. Calculated wh
 | `forecast_incomplete` | The latest run contains fewer than seven forecast points. Generate a complete forecast. |
 | `inventory_unavailable` | The product has no inventory record. |
 
-Unavailable recommendations return null for the calculated quantities and `shouldReorder`. The endpoint returns `400` for invalid IDs, `401` for missing or invalid credentials, and `404` for unknown or inactive products.
-
-## Demo dataset
-
-See the [demo dataset guide](docs/demo.md) to create an isolated PostgreSQL database with 25 products and 180 days of synthetic sales for portfolio demonstrations.
-
-## Automated testing and security
-
-See the [security and testing guide](docs/security.md) for the automated checks, CI workflow, and security controls.
+Unavailable recommendations return null for the calculated quantities and `shouldReorder`. The endpoint returns `400` for invalid IDs, `401` for missing or invalid credentials, `403` for Staff and `404` for unknown or inactive products.
 
 ## Project structure
 
