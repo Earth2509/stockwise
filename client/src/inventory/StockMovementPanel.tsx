@@ -76,7 +76,7 @@ export function StockMovementPanel({ item, direction, onCancel, onRecorded, onIn
         return movement
       } catch (error: unknown) {
         // These Inventory API responses confirm that the request was rejected.
-        if (error instanceof ApiError && [400, 401, 404, 409].includes(error.status)) {
+        if (error instanceof ApiError && [400, 401, 403, 404, 409].includes(error.status)) {
           clearPendingMovement(item.productId)
           if (!signal.aborted && (error.status === 409 || error.status === 404)) refreshBalance()
           throw error

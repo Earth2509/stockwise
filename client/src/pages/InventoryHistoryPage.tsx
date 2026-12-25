@@ -112,7 +112,7 @@ function MovementHistory({ productId }: { productId: number }) {
                       <div className="min-w-0">
                         <time dateTime={movement.occurredAt} className="font-semibold text-slate-900">{formatMovementDate(movement.occurredAt)}</time>
                         <p className="mt-1 text-xs text-slate-500">
-                          {movement.createdBy === null ? 'Admin ID unavailable' : `Admin #${movement.createdBy}`}
+                          {movement.createdBy === null ? 'User ID unavailable' : `User #${movement.createdBy}`}
                           {movement.saleId !== null && ` · Sale #${movement.saleId}`}
                         </p>
                         {movement.note && <p className="mt-2 wrap-anywhere whitespace-pre-wrap text-slate-700">{movement.note}</p>}

@@ -1,6 +1,10 @@
-export type AdminUser = {
+export const roleLabels = { admin: 'Admin', manager: 'Manager', staff: 'Staff' } as const
+export type Role = keyof typeof roleLabels
+
+export type CurrentUser = {
   id: number
   email: string
+  role: Role
 }
 
 export type Session = {
@@ -53,23 +57,24 @@ export async function requestLogin(email: string, password: string, signal: Abor
   return { token: data.token, expiresAt: Date.now() + data.expiresIn * 1000 }
 }
 
-export async function getCurrentAdmin(token: string, signal: AbortSignal): Promise<AdminUser> {
+export async function getCurrentUser(token: string, signal: AbortSignal): Promise<CurrentUser> {
   const data = await authRequest('me', {
     headers: { Authorization: `Bearer ${token}` },
   }, signal)
 
   if (!data || typeof data !== 'object' || !('user' in data)) {
-    throw new Error('Unexpected admin response.')
+    throw new Error('Unexpected account response.')
   }
 
   const user = data.user
   if (
     !user || typeof user !== 'object' ||
     !('id' in user) || typeof user.id !== 'number' || !Number.isInteger(user.id) || user.id <= 0 ||
-    !('email' in user) || typeof user.email !== 'string' || !user.email
+    !('email' in user) || typeof user.email !== 'string' || !user.email ||
+    !('role' in user) || typeof user.role !== 'string' || !Object.hasOwn(roleLabels, user.role)
   ) {
-    throw new Error('Unexpected admin response.')
+    throw new Error('Unexpected account response.')
   }
 
-  return { id: user.id, email: user.email }
+  return { id: user.id, email: user.email, role: user.role as Role }
 }

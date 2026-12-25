@@ -2,6 +2,7 @@ import { ArrowDownToLine, ArrowUpFromLine, History, RefreshCw } from 'lucide-rea
 import { useCallback, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { useCurrentUser } from '../auth/context'
 import { CatalogHeading, ErrorNotice, ListError, ListLoading, fieldClass, labelClass, secondaryButton } from '../catalog/CatalogControls'
 import { ListSearch, ListSortSelect } from '../catalog/ListFilters'
 import type { ListSort, ListSortOption } from '../catalog/ListFilters'
@@ -27,6 +28,7 @@ type StockFilter = 'all' | 'low' | 'available'
 type SelectedMovement = { item: InventoryItem; direction: MovementDirection }
 
 export function InventoryPage() {
+  const canManage = useCurrentUser().role !== 'staff'
   const request = useAuthenticatedApi()
   const navigate = useNavigate()
   const [filter, setFilter] = useState<StockFilter>('all')
@@ -80,7 +82,7 @@ export function InventoryPage() {
   return (
     <>
       <CatalogHeading title="Inventory" description="Monitor stock balances, identify low stock and record warehouse movements.">
-        <Link to="/products" className={secondaryButton}>Manage products</Link>
+        <Link to="/products" className={secondaryButton}>{canManage ? 'Manage products' : 'View products'}</Link>
       </CatalogHeading>
 
       {notice && <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
@@ -165,9 +167,11 @@ export function InventoryPage() {
                             <button type="button" aria-label={`Stock in ${item.name}`} disabled={selected !== null} onClick={() => openMovement(item, 'IN')} className={secondaryButton}>
                               <ArrowDownToLine size={15} className="text-stockwise-700" aria-hidden="true" /> Stock in
                             </button>
-                            <button type="button" aria-label={`Stock out ${item.name}`} disabled={selected !== null} onClick={() => openMovement(item, 'OUT')} className={secondaryButton}>
-                              <ArrowUpFromLine size={15} className="text-amber-700" aria-hidden="true" /> Stock out
-                            </button>
+                            {canManage && (
+                              <button type="button" aria-label={`Stock out ${item.name}`} disabled={selected !== null} onClick={() => openMovement(item, 'OUT')} className={secondaryButton}>
+                                <ArrowUpFromLine size={15} className="text-amber-700" aria-hidden="true" /> Stock out
+                              </button>
+                            )}
                             <Link aria-label={`History for ${item.name}`} to={`/inventory/${item.productId}/movements`} className={secondaryButton}>
                               <History size={15} aria-hidden="true" /> History
                             </Link>

@@ -1,6 +1,7 @@
 import { Archive, Pencil, Plus, RefreshCw } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router'
+import { useCurrentUser } from '../auth/context'
 import {
   CatalogHeading, ConfirmAction, ListError, ListLoading,
   fieldClass, primaryButton, secondaryButton,
@@ -31,6 +32,7 @@ const productSortOptions: ListSortOption[] = [
 type ProductAction = { type: 'create' } | { type: 'edit' | 'archive'; product: Product }
 
 export function ProductsPage() {
+  const canManage = useCurrentUser().role !== 'staff'
   const request = useAuthenticatedApi()
   const [filter, setFilter] = useState({ categoryId: '', search: '', offset: 0 })
   const { categoryId, search, offset } = filter
@@ -132,16 +134,18 @@ export function ProductsPage() {
 
   return (
     <>
-      <CatalogHeading title="Products" description="Manage SKUs, prices, costs and warehouse replenishment settings.">
-        <button type="button" disabled={locked || categoriesQuery.result.status !== 'success' || categories.length === 0} onClick={() => openAction({ type: 'create' })} className={primaryButton}>
-          <Plus size={18} aria-hidden="true" /> Add product
-        </button>
+      <CatalogHeading title="Products" description={canManage ? 'Manage SKUs, prices, costs and warehouse replenishment settings.' : 'Browse products, selling prices and stock thresholds.'}>
+        {canManage && (
+          <button type="button" disabled={locked || categoriesQuery.result.status !== 'success' || categories.length === 0} onClick={() => openAction({ type: 'create' })} className={primaryButton}>
+            <Plus size={18} aria-hidden="true" /> Add product
+          </button>
+        )}
       </CatalogHeading>
 
       {notice && <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
 
       {categoriesQuery.result.status === 'error' && <div className="mb-5"><ListError message={categoriesQuery.result.message} onRetry={categoriesQuery.reload} /></div>}
-      {categoriesQuery.result.status === 'success' && categories.length === 0 && (
+      {canManage && categoriesQuery.result.status === 'success' && categories.length === 0 && (
         <div className="mb-5 rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600">
           Create a category before adding products. <Link to="/categories" className="font-semibold text-stockwise-700 underline">Manage categories</Link>
         </div>
@@ -208,10 +212,14 @@ export function ProductsPage() {
                       <th scope="col" className="px-3 py-3 sm:px-5">Product / SKU</th>
                       <th scope="col" className="hidden px-4 py-3 md:table-cell">Category</th>
                       <th scope="col" className="hidden px-4 py-3 text-right sm:table-cell">Price (THB)</th>
-                      <th scope="col" className="hidden px-4 py-3 text-right xl:table-cell">Cost (THB)</th>
+                      {canManage && (
+                        <th scope="col" className="hidden px-4 py-3 text-right xl:table-cell">Cost (THB)</th>
+                      )}
                       <th scope="col" className="hidden px-4 py-3 text-right xl:table-cell">Low-stock threshold</th>
                       <th scope="col" className="hidden px-4 py-3 text-right xl:table-cell">Lead time (days)</th>
-                      <th scope="col" className="px-3 py-3 text-right sm:px-5">Actions</th>
+                      {canManage && (
+                        <th scope="col" className="px-3 py-3 text-right sm:px-5">Actions</th>
+                      )}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -225,19 +233,23 @@ export function ProductsPage() {
                         </td>
                         <td className="hidden px-4 py-4 wrap-anywhere text-slate-700 md:table-cell">{categoryNames.get(product.categoryId) ?? `Category #${product.categoryId}`}</td>
                         <td className="hidden px-4 py-4 text-right whitespace-nowrap text-slate-800 tabular-nums sm:table-cell">{money.format(Number(product.unitPrice))}</td>
-                        <td className="hidden px-4 py-4 text-right whitespace-nowrap text-slate-700 tabular-nums xl:table-cell">{money.format(Number(product.unitCost))}</td>
+                        {canManage && product.unitCost !== undefined && (
+                          <td className="hidden px-4 py-4 text-right whitespace-nowrap text-slate-700 tabular-nums xl:table-cell">{money.format(Number(product.unitCost))}</td>
+                        )}
                         <td className="hidden px-4 py-4 text-right text-slate-700 tabular-nums xl:table-cell">{product.lowStockThreshold}</td>
                         <td className="hidden px-4 py-4 text-right text-slate-700 tabular-nums xl:table-cell">{product.leadTimeDays}</td>
-                        <td className="px-3 py-4 sm:px-5">
-                          <div className="flex flex-wrap justify-end gap-2 sm:flex-nowrap">
-                            <button type="button" aria-label={`Edit ${product.name}`} disabled={locked || categoriesQuery.result.status !== 'success'} onClick={() => openAction({ type: 'edit', product })} className={secondaryButton}>
-                              <Pencil size={15} aria-hidden="true" /> Edit
-                            </button>
-                            <button type="button" aria-label={`Archive ${product.name}`} disabled={locked} onClick={() => openAction({ type: 'archive', product })} className={secondaryButton}>
-                              <Archive size={15} aria-hidden="true" /> Archive
-                            </button>
-                          </div>
-                        </td>
+                        {canManage && (
+                          <td className="px-3 py-4 sm:px-5">
+                            <div className="flex flex-wrap justify-end gap-2 sm:flex-nowrap">
+                              <button type="button" aria-label={`Edit ${product.name}`} disabled={locked || categoriesQuery.result.status !== 'success'} onClick={() => openAction({ type: 'edit', product })} className={secondaryButton}>
+                                <Pencil size={15} aria-hidden="true" /> Edit
+                              </button>
+                              <button type="button" aria-label={`Archive ${product.name}`} disabled={locked} onClick={() => openAction({ type: 'archive', product })} className={secondaryButton}>
+                                <Archive size={15} aria-hidden="true" /> Archive
+                              </button>
+                            </div>
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>

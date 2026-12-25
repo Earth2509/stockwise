@@ -80,7 +80,7 @@ npm --prefix server run create-admin -- admin@example.com
 
 ### API access by role
 
-The API checks account status and role on each protected request. Admin and Manager can manage the catalog, issue stock and access planning tools. Staff can receive stock, record sales and review their own sales. The API omits costs and gross profit for Staff. Admin accounts can create and manage users through `/api/users`. The current web interface targets Admins. [Permissions and account management API](docs/role-based-access-control.md)
+The API checks account status and role on each protected request. Admin and Manager can manage the catalog, issue stock and access planning tools. Staff can receive stock, record sales and review their own sales. The API omits costs and gross profit for Staff. Admin accounts can create and manage users through `/api/users`. The web app offers User management to Admins and Change password to every signed-in user. [Permissions and account management API](docs/role-based-access-control.md)
 
 Tokens expire after one hour. A login rate limit permits 10 requests per client IP in a 15-minute window and then returns `429`. Invalid credentials, inactive accounts or invalid tokens return `401`. A blocked action returns `403`. Staff requests for sales outside their account return `404`. When `JWT_SECRET` is missing or too short, authentication returns `503` while the health and database readiness endpoints stay available.
 
@@ -193,7 +193,7 @@ npm.cmd --prefix server test
 
 ## Frontend development
 
-The frontend uses Tailwind CSS and React Router for the responsive application shell, protected Admin routes, product and category management, inventory management, sales management, and forecasting. The dashboard displays sales trends, top products, and current inventory metrics using the Dashboard API and Recharts. The Forecasting page shows product-specific actual and predicted demand, model metrics, and reorder guidance. For local startup and API proxy settings, follow [native development setup](docs/docker.md#native-app-development). The frontend guide lists the routes and checks. [Frontend guide](client/README.md)
+The frontend uses Tailwind CSS and React Router for the responsive application shell, role-based navigation and protected routes, product and category management, inventory management, sales management, and forecasting. The dashboard displays sales trends, top products, and current inventory metrics using the Dashboard API and Recharts. The Forecasting page shows product-specific actual and predicted demand, model metrics, and reorder guidance. For local startup and API proxy settings, follow [native development setup](docs/docker.md#native-app-development). The frontend guide lists the routes and checks. [Frontend guide](client/README.md)
 
 ### Frontend checks
 

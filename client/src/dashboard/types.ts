@@ -4,8 +4,8 @@ type SalesMetrics = {
   saleCount: number
   unitsSold: string
   revenue: string
-  cost: string
-  grossProfit: string
+  cost?: string
+  grossProfit?: string
 }
 
 export type DashboardSummary = SalesMetrics & {

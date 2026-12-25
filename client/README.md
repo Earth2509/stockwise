@@ -15,7 +15,7 @@ Start PostgreSQL, configure the root `.env` with a valid JWT secret, and create 
 
 | Route | Purpose |
 | --- | --- |
-| `/login` | Admin sign-in |
+| `/login` | Sign in with an active account |
 | `/` | Sales analytics, date-range filtering, current inventory, top products, and low-stock preview |
 | `/products` | Product catalog, category filtering, pagination, creation, editing and archiving |
 | `/categories` | Category creation, editing and deletion |
@@ -24,12 +24,16 @@ Start PostgreSQL, configure the root `.env` with a valid JWT secret, and create 
 | `/sales` | Record multi-product sales and browse paginated sales history |
 | `/sales/:saleId` | Transaction items and recorded monetary totals |
 | `/forecasting` | Product-level seven-day forecasts, recent actual demand and reorder recommendations |
+| `/users` | Admin account management, including profile, role and status changes |
+| `/change-password` | Change the current account password |
 
-The workspace routes require an authenticated Admin and share a responsive navigation layout.
+The sidebar and dashboard use the same [role permissions](../docs/role-based-access-control.md). Admins and Managers can manage products, categories and stock withdrawals, and access forecasting. Staff can browse the catalog, filter by category, receive stock and record sales. The app redirects restricted routes to the dashboard.
+
+Admins can create, edit, enable and disable accounts and change their roles on the User management page. The API prevents deactivation or demotion of the last active Admin. All roles can change their own password by entering the current password and confirming the replacement.
 
 ## Authentication
 
-The login form uses `POST /api/auth/login`. The frontend sends the returned JWT in the `Authorization: Bearer <token>` header to `GET /api/auth/me` to verify the session and display the Admin's email. Successful sign-in returns the Admin to the requested workspace route.
+The login form uses `POST /api/auth/login`. The frontend sends the returned JWT in the `Authorization: Bearer <token>` header to `GET /api/auth/me` to verify the session and display the user's email and role. Successful sign-in returns the user to the requested workspace route if permitted.
 
 The token and its expiration time are stored in tab-scoped `sessionStorage`. Reloading the page revalidates the token with the API before displaying protected content. An invalid or expired session returns to login; a temporarily unavailable API offers retry or sign-out. Sign-out removes the local session and returns to the login page. The backend issues one-hour tokens and continues to enforce authorization on protected API requests. Passwords are never persisted in browser storage.
 
@@ -41,19 +45,19 @@ Product archiving removes the item from active lists while retaining its SKU, in
 
 ## Inventory management
 
-The Inventory page displays current active-product balances and low-stock thresholds using the protected Inventory API. It supports stock status filtering and pagination. Stock in and stock out fetch a current balance before accepting a positive integer quantity and an optional note of up to 500 characters. The API verifies the latest stock range and records each movement atomically. When a conflict occurs, the frontend refreshes the balance. If a write cannot be confirmed, a tab-scoped marker prevents another movement for that product even after navigating away or refreshing. The Admin can review the latest movement history and confirm it has been checked before recording another movement.
+The Inventory page displays current active-product balances and low-stock thresholds using the protected Inventory API. It supports stock status filtering and pagination. Stock in and stock out fetch a current balance before accepting a positive integer quantity and an optional note of up to 500 characters. The API verifies the latest stock range and records each movement atomically. When a conflict occurs, the frontend refreshes the balance. If a write cannot be confirmed, a tab-scoped marker prevents another movement for that product even after navigating away or refreshing. The user can review the latest movement history and confirm it has been checked before recording another movement.
 
 Movement history includes manual stock changes and sales, with timestamps in Asia/Bangkok, quantities and balances before and after each transaction. Use product IDs to open history for archived products. The frontend refreshes the inventory list after confirmed stock movements.
 
 ## Sales management
 
-The Sales page uses the protected Sales API and loads active products and their current stock balances. Admins can add up to 100 different products to a sale, edit positive whole-number quantities, remove items, and review estimated totals in THB. The frontend calculates estimates using integer cents and submits only product IDs and quantities. The backend verifies availability and pricing, creates the sale and deducts inventory within one transaction. Conflicts refresh the available products and balances while retaining the draft. When a sale outcome is uncertain, the frontend requires the Admin to review the latest sales history before submitting another sale.
+The Sales page uses the protected Sales API and loads active products and their current stock balances. Users can add up to 100 different products to a sale, edit positive whole-number quantities, remove items, and review estimated totals in THB. The frontend calculates estimates using integer cents and submits only product IDs and quantities. The backend verifies availability and pricing, creates the sale and deducts inventory within one transaction. Conflicts refresh the available products and balances while retaining the draft. When a sale outcome is uncertain, the frontend requires the user to review the latest sales history before submitting another sale.
 
-Sales history displays paginated transactions, newest first, with timestamps in Asia/Bangkok. Sale details use the stored unit prices, costs, quantities and totals returned by the API. After a confirmed sale, the history refreshes and the Admin can open the new transaction directly.
+Sales history displays paginated transactions, newest first, with timestamps in Asia/Bangkok. Sale details use the stored unit prices, costs, quantities and totals returned by the API. After a confirmed sale, the history refreshes and the user can open the new transaction directly.
 
 ## Dashboard
 
-The Dashboard uses the protected `GET /api/dashboard` endpoint. Its default period covers the latest seven Bangkok calendar days, including today. Admins can apply a custom inclusive date range of up to 366 days, return to the default period, and refresh the current view. Summary cards show revenue, cost, gross profit, transactions and units sold. Recharts displays daily financial trends and the top five products ranked by units sold. The daily data table, chart tooltips and ranking list preserve the exact decimal amounts and aggregate unit counts returned by the API. Chart coordinates use numeric values for plotting.
+The Dashboard uses the protected `GET /api/dashboard` endpoint. Its default period covers the latest seven Bangkok calendar days, including today. Users can apply a custom inclusive date range of up to 366 days, return to the default period, and refresh the current view. Staff see only their own sales in the dashboard and sales history. The product catalog, sales views and dashboard omit costs and profits for Staff. Admins and Managers see all sales and financial metrics. Recharts displays daily financial trends and the top five products ranked by units sold. The daily data table, chart tooltips and ranking list preserve the exact decimal amounts and aggregate unit counts returned by the API. Chart coordinates use numeric values for plotting.
 
 Current inventory metrics and the low-stock preview remain independent of the selected sales period. Low-stock totals include out-of-stock products, and at most ten products appear in the preview. The dashboard provides loading, retry, and empty-sales states.
 
@@ -87,7 +91,7 @@ npm --prefix client run build
 npm --prefix client run preview
 ```
 
-For a browser smoke test, open a protected route while signed out and verify that it redirects to login. Check invalid credentials, successful sign-in, Admin email display, refresh, navigation, and sign-out. Open a protected route again and confirm that the session is cleared.
+For a browser smoke test, open a protected route while signed out and verify that it redirects to login. Check invalid credentials, successful sign-in, email and role display, refresh, navigation, and sign-out. Open a protected route again and confirm that the session is cleared.
 
 For catalog smoke tests, create, rename and delete an unused category. Create and edit a product, verify category filtering and pagination, check duplicate SKU and referenced-category errors, and archive the product. Confirm that a rejected session redirects to login.
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { AuthApiError, getCurrentAdmin, requestLogin } from './api'
+import { AuthApiError, getCurrentUser, requestLogin } from './api'
 import { AuthContext } from './context'
 import type { AuthState } from './context'
 import { readSession, saveSession } from './session'
@@ -42,7 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { session } = state
     const controller = new AbortController()
 
-    void getCurrentAdmin(session.token, controller.signal)
+    void getCurrentUser(session.token, controller.signal)
       .then((user) => {
         if (controller.signal.aborted) return
         setState((current) => {
@@ -65,18 +65,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function login(email: string, password: string, signal: AbortSignal) {
     const session = await requestLogin(email, password, signal)
-    const user = await getCurrentAdmin(session.token, signal)
+    const user = await getCurrentUser(session.token, signal)
     signal.throwIfAborted()
     if (session.expiresAt <= Date.now()) throw new Error('Session expired during sign-in.')
     saveSession(session)
     setState({ status: 'authenticated', session, user })
   }
 
-  function retry() {
-    setState((current) => current.status === 'unavailable'
+  const retry = useCallback(() => {
+    setState((current) => current.status === 'unavailable' || current.status === 'authenticated'
       ? { status: 'checking', session: current.session }
       : current)
-  }
+  }, [])
 
   return (
     <AuthContext.Provider value={{ state, login, logout, retry }}>

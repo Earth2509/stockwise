@@ -25,7 +25,7 @@ type ApiOptions = {
 }
 
 export function useAuthenticatedApi() {
-  const { state, logout } = useAuth()
+  const { state, logout, retry } = useAuth()
   const token = state.status === 'authenticated' ? state.session.token : null
 
   return useCallback(async function request<T>(path: string, options: ApiOptions): Promise<T> {
@@ -46,6 +46,9 @@ export function useAuthenticatedApi() {
 
     if (response.status === 401 && !options.signal.aborted) logout()
 
+    // A role may have changed since the last profile check.
+    if (response.status === 403 && path !== '/auth/password' && !options.signal.aborted) retry()
+
     if (!response.ok) {
       const data: unknown = await response.json().catch(() => null)
       const message = response.status < 500 && data && typeof data === 'object' &&
@@ -57,5 +60,5 @@ export function useAuthenticatedApi() {
 
     if (response.status === 204) return undefined as T
     return response.json() as Promise<T>
-  }, [token, logout])
+  }, [token, logout, retry])
 }

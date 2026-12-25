@@ -1,6 +1,7 @@
 import { ArrowLeft } from 'lucide-react'
 import { useCallback } from 'react'
 import { Link, useParams } from 'react-router'
+import { useCurrentUser } from '../auth/context'
 import { CatalogHeading, ErrorNotice, ListError, ListLoading, secondaryButton } from '../catalog/CatalogControls'
 import { formatMovementDate, formatQuantity, positiveInteger } from '../inventory/format'
 import { useAuthenticatedApi } from '../lib/useAuthenticatedApi'
@@ -9,6 +10,7 @@ import { formatMoney } from '../sales/money'
 import type { Sale } from '../sales/types'
 
 function SaleDetail({ saleId }: { saleId: number }) {
+  const canViewCosts = useCurrentUser().role !== 'staff'
   const request = useAuthenticatedApi()
   const loadSale = useCallback(async (signal: AbortSignal) => (
     await request<{ sale: Sale }>(`/sales/${saleId}`, { signal })
@@ -21,15 +23,19 @@ function SaleDetail({ saleId }: { saleId: number }) {
   const sale = detail.result.data
   const totals = [
     { label: 'Total amount (THB)', value: sale.totalAmount },
-    { label: 'Total cost (THB)', value: sale.totalCost },
-    { label: 'Gross profit (THB)', value: sale.grossProfit },
   ]
+  if (canViewCosts && sale.totalCost !== undefined && sale.grossProfit !== undefined) {
+    totals.push(
+      { label: 'Total cost (THB)', value: sale.totalCost },
+      { label: 'Gross profit (THB)', value: sale.grossProfit },
+    )
+  }
 
   return (
     <section aria-label="Sale details" className="rounded-xl border border-slate-200 bg-white shadow-sm">
       <div className="space-y-2 border-b border-slate-200 p-4 sm:p-6">
         <h2 className="text-lg font-semibold wrap-anywhere text-slate-900">{sale.saleNumber}</h2>
-        <p className="text-sm text-slate-600">{formatMovementDate(sale.soldAt)} (Bangkok) · Admin ID {sale.createdBy ?? 'Unavailable'}</p>
+        <p className="text-sm text-slate-600">{formatMovementDate(sale.soldAt)} (Bangkok) · User ID {sale.createdBy ?? 'Unavailable'}</p>
         <dl className="grid gap-3 pt-3 sm:grid-cols-3">
           {totals.map(({ label, value }) => (
             <div key={label} className="rounded-lg bg-slate-50 p-3">
@@ -46,7 +52,9 @@ function SaleDetail({ saleId }: { saleId: number }) {
               <th scope="col" className="px-3 py-3 sm:px-5">Product / SKU</th>
               <th scope="col" className="px-3 py-3 text-right">Qty</th>
               <th scope="col" className="hidden px-4 py-3 text-right sm:table-cell">Unit price (THB)</th>
-              <th scope="col" className="hidden px-4 py-3 text-right md:table-cell">Unit cost (THB)</th>
+              {canViewCosts && (
+                <th scope="col" className="hidden px-4 py-3 text-right md:table-cell">Unit cost (THB)</th>
+              )}
               <th scope="col" className="px-3 py-3 text-right">Total (THB)</th>
             </tr>
           </thead>
@@ -57,18 +65,22 @@ function SaleDetail({ saleId }: { saleId: number }) {
                   <p className="font-semibold wrap-anywhere text-slate-900">{item.name}</p>
                   <p className="mt-1 text-xs text-slate-500">{item.sku}</p>
                   <p className="mt-1 text-xs text-slate-600 sm:hidden">Price: THB {formatMoney(item.unitPrice)}</p>
-                  <p className="mt-1 text-xs text-slate-600 md:hidden">Cost: THB {formatMoney(item.unitCost)}</p>
+                  {canViewCosts && item.unitCost !== undefined && (
+                    <p className="mt-1 text-xs text-slate-600 md:hidden">Cost: THB {formatMoney(item.unitCost)}</p>
+                  )}
                 </td>
                 <td className="px-3 py-4 text-right text-slate-700 tabular-nums">{formatQuantity(item.quantity)}</td>
                 <td className="hidden px-4 py-4 text-right text-slate-700 tabular-nums sm:table-cell">{formatMoney(item.unitPrice)}</td>
-                <td className="hidden px-4 py-4 text-right text-slate-700 tabular-nums md:table-cell">{formatMoney(item.unitCost)}</td>
+                {canViewCosts && item.unitCost !== undefined && (
+                  <td className="hidden px-4 py-4 text-right text-slate-700 tabular-nums md:table-cell">{formatMoney(item.unitCost)}</td>
+                )}
                 <td className="px-3 py-4 text-right font-semibold text-slate-900 tabular-nums">{formatMoney(item.lineTotal)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p className="border-t border-slate-200 p-4 text-sm text-slate-600 sm:px-5">Prices and costs are recorded at the time of sale.</p>
+      <p className="border-t border-slate-200 p-4 text-sm text-slate-600 sm:px-5">{canViewCosts ? 'Prices and costs are recorded at the time of sale.' : 'Prices are recorded at the time of sale.'}</p>
     </section>
   )
 }
