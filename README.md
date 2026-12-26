@@ -2,7 +2,7 @@
 
 StockWise helps a single warehouse track stock, record sales and decide when to replenish each product. It forecasts daily demand for the next seven days and recommends an order quantity based on current stock and supplier lead time.
 
-[Quick start](#getting-started) · [Portfolio demo](docs/demo.md) · [Screenshots](docs/demo.md#portfolio-screenshots) · [Architecture](#architecture) · [Forecast results](#forecast-results) · [CI and testing](#automated-testing-and-security) · [Limitations](#known-limitations) · [API reference](#api-reference)
+[Quick start](#getting-started) · [Portfolio demo](docs/demo.md) · [Screenshots](docs/demo.md#portfolio-screenshots) · [Interview demo](docs/portfolio.md#two-minute-demo) · [Resume bullets](docs/portfolio.md#resume-bullets) · [Architecture](#architecture) · [Forecast results](#forecast-results) · [CI and testing](#automated-testing-and-security) · [Limitations](#known-limitations) · [API reference](#api-reference)
 
 ## Key features
 
