@@ -2,7 +2,7 @@
 
 StockWise helps a single warehouse track stock, record sales and decide when to replenish each product. It forecasts daily demand for the next seven days and recommends an order quantity based on current stock and supplier lead time.
 
-[Quick start](#getting-started) · [Portfolio demo](docs/demo.md) · [Architecture](#architecture) · [Forecast results](#forecast-results) · [CI and testing](#automated-testing-and-security) · [Limitations](#known-limitations) · [API reference](#api-reference)
+[Quick start](#getting-started) · [Portfolio demo](docs/demo.md) · [Screenshots](docs/demo.md#portfolio-screenshots) · [Interview demo](docs/portfolio.md#two-minute-demo) · [Resume bullets](docs/portfolio.md#resume-bullets) · [Architecture](#architecture) · [Forecast results](#forecast-results) · [CI and testing](#automated-testing-and-security) · [Limitations](#known-limitations) · [API reference](#api-reference)
 
 ## Key features
 
@@ -10,6 +10,8 @@ StockWise helps a single warehouse track stock, record sales and decide when to 
 - **Sales** — Lock products in a consistent order and check stock inside a PostgreSQL transaction. A failed sale rolls back every line. Retrying a sale with the same idempotency key avoids a second stock deduction.
 - **Access control** — Admins manage accounts. Managers manage the catalog, issue stock and plan replenishment. Staff can receive stock and record sales. Staff see only their own sales and the API omits costs and profits. [Permission matrix](docs/role-based-access-control.md#permission-matrix)
 - **Planning** — Compare recent sales with a seven-day forecast. The reorder point combines lead-time demand with two days of safety stock. The recommended quantity covers the lead time and a seven-day review period. [Calculation policy](#calculation-policy)
+
+[Dashboard](docs/screenshots/dashboard.jpg) · [Inventory](docs/screenshots/inventory.jpg) · [Sale details](docs/screenshots/sale-detail.jpg) · [Forecast and reorder](docs/screenshots/forecasting.jpg)
 
 ## Architecture
 
